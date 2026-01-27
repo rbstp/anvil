@@ -148,7 +148,6 @@ impl<'a> App<'a> {
     }
 
     /// Initialize the hammer runner with API credentials
-    #[allow(dead_code)] // Infrastructure for hammer execution - will be used when API key is available
     fn init_hammer_runner(&mut self, api_key: &str, model: &str, tools: std::sync::Arc<crate::tools::ToolRegistry>) {
         let (tx, rx) = mpsc::channel::<HammerEvent>(100);
         self.hammer_runner = Some(HammerRunner::new(
@@ -352,6 +351,12 @@ pub async fn run_tui(agent: Agent, initial_prompt: Option<String>) -> Result<()>
     let mut terminal = Terminal::new(backend)?;
 
     let mut app = App::new(agent);
+
+    // Initialize the hammer runner for background subagent execution
+    let api_key = app.agent.api_key().to_string();
+    let model_id = app.agent.model_id().to_string();
+    let tools = app.agent.tool_registry();
+    app.init_hammer_runner(&api_key, &model_id, tools);
 
     // Channel for agent events
     let (event_tx, mut event_rx) = mpsc::channel::<AgentEvent>(100);

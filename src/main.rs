@@ -7,6 +7,7 @@ mod ui;
 use anyhow::Result;
 use clap::Parser;
 use std::path::PathBuf;
+use std::sync::Arc;
 use tracing::info;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
 
@@ -69,8 +70,8 @@ async fn main() -> Result<()> {
 
     // Build the agent
     let client = api::AnthropicClient::new(&api_key, &cli.model);
-    let tool_registry = tools::ToolRegistry::new_with_defaults();
-    let mut agent = agent::Agent::new(client, tool_registry, cli.yes);
+    let tool_registry = Arc::new(tools::ToolRegistry::new_with_defaults());
+    let mut agent = agent::Agent::new(client, Arc::clone(&tool_registry), cli.yes);
 
     // Initialize conversation database unless disabled
     if !cli.no_history {

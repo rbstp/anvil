@@ -25,6 +25,11 @@ impl AnthropicClient {
     pub fn set_model(&mut self, model: &str) {
         self.model = model.to_string();
     }
+
+    /// Get the API key (for sharing with subagents)
+    pub fn api_key(&self) -> &str {
+        &self.api_key
+    }
 }
 
 /// Events emitted during streaming

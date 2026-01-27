@@ -80,7 +80,7 @@ pub enum AgentEvent {
 
 pub struct Agent {
     client: AnthropicClient,
-    tools: ToolRegistry,
+    tools: Arc<ToolRegistry>,
     messages: Vec<Message>,
     auto_confirm: bool,
     /// Context manager for token tracking
@@ -106,7 +106,7 @@ pub struct Agent {
 }
 
 impl Agent {
-    pub fn new(client: AnthropicClient, tools: ToolRegistry, auto_confirm: bool) -> Self {
+    pub fn new(client: AnthropicClient, tools: Arc<ToolRegistry>, auto_confirm: bool) -> Self {
         // Claude's context window is 200k tokens, reserve 8k for response
         let context = ContextManager::new(200_000, 8192, 1500);
         let operations = Arc::new(Mutex::new(OperationHistory::with_max_history(50)));
@@ -131,6 +131,21 @@ impl Agent {
             hammers: HammerManager::new(),
             tasks,
         }
+    }
+
+    /// Get the API key (for initializing subagents)
+    pub fn api_key(&self) -> &str {
+        self.client.api_key()
+    }
+
+    /// Get the current model ID
+    pub fn model_id(&self) -> &str {
+        self.client.model()
+    }
+
+    /// Get the tool registry (for sharing with subagents)
+    pub fn tool_registry(&self) -> Arc<ToolRegistry> {
+        Arc::clone(&self.tools)
     }
 
     /// Build the full system prompt including project instructions
