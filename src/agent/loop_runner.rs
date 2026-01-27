@@ -10,6 +10,7 @@ use crate::tools::ToolRegistry;
 
 use super::context::ContextManager;
 use super::history::ConversationDb;
+use super::models::{Model, ModelRegistry};
 use super::project::{ProjectDetector, ProjectInfo};
 use super::undo::OperationHistory;
 
@@ -88,6 +89,8 @@ pub struct Agent {
     current_conversation_id: Option<String>,
     /// Detected project info
     project_info: Option<ProjectInfo>,
+    /// Model registry for available models
+    model_registry: ModelRegistry,
 }
 
 impl Agent {
@@ -95,6 +98,7 @@ impl Agent {
         // Claude's context window is 200k tokens, reserve 8k for response
         let context = ContextManager::new(200_000, 8192, 1500);
         let operations = Arc::new(Mutex::new(OperationHistory::with_max_history(50)));
+        let model_registry = ModelRegistry::new();
 
         Self {
             client,
@@ -106,7 +110,43 @@ impl Agent {
             conversation_db: None,
             current_conversation_id: None,
             project_info: None,
+            model_registry,
         }
+    }
+
+    /// Get the current model ID
+    #[allow(dead_code)] // Will be used by consumers
+    pub fn current_model_id(&self) -> &str {
+        self.client.model()
+    }
+
+    /// Get the current model info
+    pub fn current_model(&self) -> Option<&Model> {
+        self.model_registry.by_id(self.client.model())
+    }
+
+    /// Get the model registry
+    #[allow(dead_code)] // Will be used by consumers
+    pub fn model_registry(&self) -> &ModelRegistry {
+        &self.model_registry
+    }
+
+    /// Switch to a different model by name, alias, or ID
+    pub fn switch_model(&mut self, query: &str) -> Result<&Model> {
+        let model = self
+            .model_registry
+            .find(query)
+            .ok_or_else(|| anyhow::anyhow!("Unknown model: {query}"))?;
+
+        self.client.set_model(&model.id);
+
+        // Return the model (need to look it up again due to borrow checker)
+        Ok(self.model_registry.by_id(&model.id).unwrap())
+    }
+
+    /// Get help text for available models
+    pub fn model_help(&self) -> String {
+        self.model_registry.format_help(self.client.model())
     }
 
     /// Initialize conversation database (call once on startup)

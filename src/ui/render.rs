@@ -302,6 +302,7 @@ fn detect_output_language(output: &str) -> &'static str {
 }
 
 /// Render the status bar
+#[allow(clippy::too_many_arguments)]
 pub fn render_status_bar(
     f: &mut Frame,
     area: Rect,
@@ -309,6 +310,7 @@ pub fn render_status_bar(
     input_tokens: u32,
     output_tokens: u32,
     is_processing: bool,
+    model_name: Option<&str>,
     theme: &Theme,
 ) {
     let status = if is_processing {
@@ -317,7 +319,7 @@ pub fn render_status_bar(
             Span::styled("Processing...", Style::default().fg(theme.warning)),
         ]
     } else {
-        vec![
+        let mut spans = vec![
             Span::styled(
                 format!(" {message_count} msgs "),
                 Style::default().fg(theme.muted),
@@ -327,9 +329,20 @@ pub fn render_status_bar(
                 format!(" ↓{input_tokens} ↑{output_tokens} tokens "),
                 Style::default().fg(theme.muted),
             ),
-            Span::styled("│", Style::default().fg(theme.border)),
-            Span::styled(" Ctrl+C: quit ", Style::default().fg(theme.muted)),
-        ]
+        ];
+
+        // Add model name if available
+        if let Some(name) = model_name {
+            spans.push(Span::styled("│", Style::default().fg(theme.border)));
+            spans.push(Span::styled(
+                format!(" {name} "),
+                Style::default().fg(theme.accent),
+            ));
+        }
+
+        spans.push(Span::styled("│", Style::default().fg(theme.border)));
+        spans.push(Span::styled(" Ctrl+C: quit ", Style::default().fg(theme.muted)));
+        spans
     };
 
     let status_line = Line::from(status);

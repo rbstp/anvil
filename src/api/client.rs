@@ -15,6 +15,18 @@ pub struct AnthropicClient {
     model: String,
 }
 
+impl AnthropicClient {
+    /// Get the current model ID
+    pub fn model(&self) -> &str {
+        &self.model
+    }
+
+    /// Set the model ID
+    pub fn set_model(&mut self, model: &str) {
+        self.model = model.to_string();
+    }
+}
+
 /// Events emitted during streaming
 #[derive(Debug, Clone)]
 pub enum StreamingEvent {

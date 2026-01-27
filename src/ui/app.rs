@@ -265,16 +265,18 @@ async fn run_app(
                 f.render_stateful_widget(scrollbar, chunks[0], &mut scrollbar_state);
             }
 
-            // Status bar
-            render::render_status_bar(
-                f,
-                chunks[1],
-                app.agent.message_count(),
-                app.input_tokens,
-                app.output_tokens,
-                matches!(app.state, AppState::Processing),
-                &theme,
-            );
+                            // Status bar
+                            let model_name = app.agent.current_model().map(|m| m.short_display());
+                            render::render_status_bar(
+                                f,
+                                chunks[1],
+                                app.agent.message_count(),
+                                app.input_tokens,
+                                app.output_tokens,
+                                matches!(app.state, AppState::Processing),
+                                model_name.as_deref(),
+                                &theme,
+                            );
 
             // Input area
             f.render_widget(&app.input, chunks[2]);
@@ -575,7 +577,33 @@ async fn run_app(
                                                 app.scroll_to_bottom();
                                                 continue;
                                             }
-                                            Ok(Command::Model { name: _ }) | Ok(Command::Config) | Ok(Command::Compact) => {
+                                            Ok(Command::Model { name }) => {
+                                                match name {
+                                                    Some(model_query) => {
+                                                        match app.agent.switch_model(&model_query) {
+                                                            Ok(model) => {
+                                                                app.messages.push(MessageBlock::System(
+                                                                    format!("Switched to model: {} ({})", model.name, model.id)
+                                                                ));
+                                                            }
+                                                            Err(e) => {
+                                                                let help = app.agent.model_help();
+                                                                app.messages.push(MessageBlock::System(
+                                                                    format!("Error: {e}\n\n{help}")
+                                                                ));
+                                                            }
+                                                        }
+                                                    }
+                                                    None => {
+                                                        // Show current model and available models
+                                                        let help = app.agent.model_help();
+                                                        app.messages.push(MessageBlock::System(help));
+                                                    }
+                                                }
+                                                app.scroll_to_bottom();
+                                                continue;
+                                            }
+                                            Ok(Command::Config) | Ok(Command::Compact) => {
                                                 app.messages.push(MessageBlock::System(
                                                     "Command not yet implemented.".to_string()
                                                 ));
