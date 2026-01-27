@@ -19,7 +19,7 @@ use tokio::sync::mpsc;
 use tui_textarea::{Input, TextArea};
 
 use super::input_history::InputHistory;
-use super::render::{self, MessageBlock};
+use super::render::{self, HammerEventType, MessageBlock};
 use super::themes::{SimpleTheme, Theme};
 use crate::agent::{
     Agent, AgentEvent, Command, CommandPalette, ContextStatus, ExportFormat, HammerAction,
@@ -1709,9 +1709,11 @@ async fn run_app(
             } => {
                 match hammer_event {
                     HammerEvent::Started { name } => {
-                        app.messages.push(MessageBlock::System(
-                            format!("[Hammer '{name}'] Started")
-                        ));
+                        app.messages.push(MessageBlock::HammerEvent {
+                            hammer_name: name.clone(),
+                            event_type: HammerEventType::Started,
+                            content: "Hammer started".to_string(),
+                        });
                         // Update hammer status in manager
                         if let Some(hammer) = app.agent.hammers_mut().get_mut(&name) {
                             hammer.start();
@@ -1729,36 +1731,38 @@ async fn run_app(
                                 output.push_str(&text);
                             }
                         }
+                        // Don't add a message for every text chunk - too noisy
                     }
                     HammerEvent::ToolStart { name, tool, input } => {
-                        app.messages.push(MessageBlock::System(
-                            format!("[Hammer '{name}'] Using tool: {tool}\n{input}")
-                        ));
+                        app.messages.push(MessageBlock::HammerEvent {
+                            hammer_name: name.clone(),
+                            event_type: HammerEventType::ToolStart,
+                            content: format!("Using tool: {tool}\n{input}"),
+                        });
                         app.scroll_to_bottom();
                     }
                     HammerEvent::ToolResult { name, tool, output, is_error } => {
-                        let status = if is_error { "ERROR" } else { "OK" };
                         // Update hammer with tool result
                         if let Some(hammer) = app.agent.hammers_mut().get_mut(&name) {
                             hammer.add_tool_result(&tool, &output, is_error);
                         }
-                        // Show brief notification
-                        let truncated_output = if output.len() > 200 {
-                            format!("{}...", &output[..200])
-                        } else {
-                            output
-                        };
-                        app.messages.push(MessageBlock::System(
-                            format!("[Hammer '{name}'] Tool {tool} [{status}]: {truncated_output}")
-                        ));
+                        app.messages.push(MessageBlock::HammerEvent {
+                            hammer_name: name.clone(),
+                            event_type: HammerEventType::ToolResult,
+                            content: format!("{tool}: {}", if output.len() > 200 {
+                                format!("{}...", &output[..200])
+                            } else {
+                                output
+                            }),
+                        });
                         app.scroll_to_bottom();
                     }
                     HammerEvent::ApprovalNeeded { name, tool, input } => {
-                        app.messages.push(MessageBlock::System(
-                            format!("[Hammer '{name}'] APPROVAL NEEDED for tool: {tool}\n\
-                            Input: {input}\n\n\
-                            Use /hammer approve {name} or /hammer reject {name}")
-                        ));
+                        app.messages.push(MessageBlock::HammerEvent {
+                            hammer_name: name.clone(),
+                            event_type: HammerEventType::ApprovalNeeded,
+                            content: format!("{tool}\n{input}"),
+                        });
                         // Update hammer status
                         if let Some(hammer) = app.agent.hammers_mut().get_mut(&name) {
                             hammer.wait_for_approval(tool, input);
@@ -1766,9 +1770,11 @@ async fn run_app(
                         app.scroll_to_bottom();
                     }
                     HammerEvent::Completed { name, summary } => {
-                        app.messages.push(MessageBlock::System(
-                            format!("[Hammer '{name}'] COMPLETED\n\nSummary:\n{summary}")
-                        ));
+                        app.messages.push(MessageBlock::HammerEvent {
+                            hammer_name: name.clone(),
+                            event_type: HammerEventType::Completed,
+                            content: summary.clone(),
+                        });
                         // Update hammer status
                         if let Some(hammer) = app.agent.hammers_mut().get_mut(&name) {
                             hammer.complete(&summary);
@@ -1776,9 +1782,11 @@ async fn run_app(
                         app.scroll_to_bottom();
                     }
                     HammerEvent::Failed { name, error } => {
-                        app.messages.push(MessageBlock::System(
-                            format!("[Hammer '{name}'] FAILED: {error}")
-                        ));
+                        app.messages.push(MessageBlock::HammerEvent {
+                            hammer_name: name.clone(),
+                            event_type: HammerEventType::Failed,
+                            content: error.clone(),
+                        });
                         // Update hammer status
                         if let Some(hammer) = app.agent.hammers_mut().get_mut(&name) {
                             hammer.fail(&error);
@@ -1786,15 +1794,19 @@ async fn run_app(
                         app.scroll_to_bottom();
                     }
                     HammerEvent::Cancelled { name } => {
-                        app.messages.push(MessageBlock::System(
-                            format!("[Hammer '{name}'] Cancelled")
-                        ));
+                        app.messages.push(MessageBlock::HammerEvent {
+                            hammer_name: name.clone(),
+                            event_type: HammerEventType::Cancelled,
+                            content: "Cancelled by user".to_string(),
+                        });
                         app.scroll_to_bottom();
                     }
                     HammerEvent::StatusChanged { name, status } => {
-                        app.messages.push(MessageBlock::System(
-                            format!("[Hammer '{name}'] Status: {status}")
-                        ));
+                        app.messages.push(MessageBlock::HammerEvent {
+                            hammer_name: name.clone(),
+                            event_type: HammerEventType::StatusChanged,
+                            content: status,
+                        });
                         app.scroll_to_bottom();
                     }
                 }

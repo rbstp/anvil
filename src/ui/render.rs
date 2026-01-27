@@ -26,6 +26,27 @@ pub enum MessageBlock {
         is_error: bool,
     },
     System(String),
+    /// Hammer event notification (styled distinctly)
+    HammerEvent {
+        hammer_name: String,
+        event_type: HammerEventType,
+        content: String,
+    },
+}
+
+/// Types of hammer events for visual styling
+#[derive(Clone, Serialize)]
+#[allow(dead_code)] // Some variants reserved for future use
+pub enum HammerEventType {
+    Started,
+    Text,
+    ToolStart,
+    ToolResult,
+    ApprovalNeeded,
+    Completed,
+    Failed,
+    Cancelled,
+    StatusChanged,
 }
 
 impl MessageBlock {
@@ -133,6 +154,87 @@ impl MessageBlock {
                     Line::from(""),
                 ]
             }
+            MessageBlock::HammerEvent { hammer_name, event_type, content } => {
+                let (icon, color) = match event_type {
+                    HammerEventType::Started => ("▶", theme.success),
+                    HammerEventType::Text => ("  ", theme.fg),
+                    HammerEventType::ToolStart => ("⚙", theme.warning),
+                    HammerEventType::ToolResult => ("✓", theme.success),
+                    HammerEventType::ApprovalNeeded => ("⏸", theme.warning),
+                    HammerEventType::Completed => ("✓", theme.success),
+                    HammerEventType::Failed => ("✗", theme.error),
+                    HammerEventType::Cancelled => ("⊘", theme.muted),
+                    HammerEventType::StatusChanged => ("◉", theme.accent),
+                };
+                
+                let mut lines = vec![Line::from(vec![
+                    Span::styled(
+                        format!("{icon} ["),
+                        Style::default().fg(color),
+                    ),
+                    Span::styled(
+                        hammer_name.clone(),
+                        Style::default().fg(theme.accent).add_modifier(Modifier::BOLD),
+                    ),
+                    Span::styled(
+                        "]",
+                        Style::default().fg(color),
+                    ),
+                ])];
+                
+                // Format content differently based on event type
+                match event_type {
+                    HammerEventType::ApprovalNeeded => {
+                        lines.push(Line::from(Span::styled(
+                            format!("  APPROVAL NEEDED: {content}"),
+                            Style::default().fg(theme.warning).add_modifier(Modifier::BOLD),
+                        )));
+                        lines.push(Line::from(vec![
+                            Span::styled("  Use ", Style::default().fg(theme.muted)),
+                            Span::styled(format!("/hammer approve {hammer_name}"), Style::default().fg(theme.success)),
+                            Span::styled(" or ", Style::default().fg(theme.muted)),
+                            Span::styled(format!("/hammer reject {hammer_name}"), Style::default().fg(theme.error)),
+                        ]));
+                    }
+                    HammerEventType::Failed => {
+                        lines.push(Line::from(Span::styled(
+                            format!("  ERROR: {content}"),
+                            Style::default().fg(theme.error),
+                        )));
+                    }
+                    HammerEventType::Completed => {
+                        lines.push(Line::from(Span::styled(
+                            "  Task completed successfully",
+                            Style::default().fg(theme.success),
+                        )));
+                        if !content.is_empty() {
+                            for line in content.lines().take(5) {
+                                lines.push(Line::from(Span::styled(
+                                    format!("  {line}"),
+                                    Style::default().fg(theme.fg),
+                                )));
+                            }
+                        }
+                    }
+                    _ => {
+                        // Truncate long content
+                        let display_content = if content.len() > 200 {
+                            format!("{}...", &content[..200])
+                        } else {
+                            content.clone()
+                        };
+                        for line in display_content.lines() {
+                            lines.push(Line::from(Span::styled(
+                                format!("  {line}"),
+                                Style::default().fg(theme.fg),
+                            )));
+                        }
+                    }
+                }
+                
+                lines.push(Line::from(""));
+                lines
+            }
         }
     }
 
@@ -153,6 +255,20 @@ impl MessageBlock {
                 format!("**Tool Result ({name} - {status}):**\n```\n{output}\n```")
             }
             MessageBlock::System(text) => format!("*System: {text}*"),
+            MessageBlock::HammerEvent { hammer_name, event_type, content } => {
+                let event_name = match event_type {
+                    HammerEventType::Started => "Started",
+                    HammerEventType::Text => "Output",
+                    HammerEventType::ToolStart => "Tool Started",
+                    HammerEventType::ToolResult => "Tool Result",
+                    HammerEventType::ApprovalNeeded => "Approval Needed",
+                    HammerEventType::Completed => "Completed",
+                    HammerEventType::Failed => "Failed",
+                    HammerEventType::Cancelled => "Cancelled",
+                    HammerEventType::StatusChanged => "Status Changed",
+                };
+                format!("**Hammer [{hammer_name}] - {event_name}:**\n{content}")
+            }
         }
     }
 }
