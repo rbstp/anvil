@@ -1,5 +1,9 @@
 # Anvil
 
+[![CI](https://github.com/rbstp/anvil/actions/workflows/ci.yml/badge.svg)](https://github.com/rbstp/anvil/actions/workflows/ci.yml)
+[![Security](https://github.com/rbstp/anvil/actions/workflows/security.yml/badge.svg)](https://github.com/rbstp/anvil/actions/workflows/security.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+
 A DevOps-focused AI coding agent built in Rust, inspired by Claude Code.
 
 ## Features
