@@ -13,6 +13,10 @@ mod undo;
 pub use commands::{Command, CommandPalette, ExportFormat, HammerAction, PlanAction, TaskAction};
 pub use context::ContextStatus;
 pub use loop_runner::{Agent, AgentEvent};
+
+// Re-export CompactResult for /compact command
+#[allow(unused_imports)]
+pub use loop_runner::CompactResult;
 pub use project::ProjectDetector;
 
 // Re-export plan types (will be used for full plan execution)

@@ -633,10 +633,37 @@ async fn run_app(
                                                 app.scroll_to_bottom();
                                                 continue;
                                             }
-                                            Ok(Command::Config) | Ok(Command::Compact) => {
+                                            Ok(Command::Config) => {
                                                 app.messages.push(MessageBlock::System(
                                                     "Command not yet implemented.".to_string()
                                                 ));
+                                                app.scroll_to_bottom();
+                                                continue;
+                                            }
+                                            Ok(Command::Compact) => {
+                                                // Keep last 4 message pairs (8 messages) by default
+                                                let keep_recent = 8;
+                                                let result = app.agent.compact_history(keep_recent);
+                                                
+                                                if result.summary.is_some() {
+                                                    let saved = result.tokens_before.saturating_sub(result.tokens_after);
+                                                    app.messages.push(MessageBlock::System(format!(
+                                                        "Compacted conversation history:\n\
+                                                        - Messages: {} -> {}\n\
+                                                        - Tokens: ~{} -> ~{} (saved ~{})\n\n\
+                                                        Recent {} messages preserved. Older messages summarized.",
+                                                        result.messages_before,
+                                                        result.messages_after,
+                                                        result.tokens_before,
+                                                        result.tokens_after,
+                                                        saved,
+                                                        keep_recent
+                                                    )));
+                                                } else {
+                                                    app.messages.push(MessageBlock::System(
+                                                        "Nothing to compact. Conversation is already small enough.".to_string()
+                                                    ));
+                                                }
                                                 app.scroll_to_bottom();
                                                 continue;
                                             }

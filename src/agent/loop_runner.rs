@@ -691,4 +691,97 @@ impl Agent {
     pub fn message_count(&self) -> usize {
         self.messages.len()
     }
+
+    /// Get current messages (for compaction)
+    #[allow(dead_code)] // Will be used for external inspection
+    pub fn messages(&self) -> &[Message] {
+        &self.messages
+    }
+
+    /// Compact history by summarizing older messages
+    /// 
+    /// This keeps the most recent `keep_recent` messages intact and replaces
+    /// older messages with a summary. Returns a description of what was done.
+    pub fn compact_history(&mut self, keep_recent: usize) -> CompactResult {
+        if self.messages.len() <= keep_recent {
+            return CompactResult {
+                messages_before: self.messages.len(),
+                messages_after: self.messages.len(),
+                tokens_before: ContextManager::calculate_messages_tokens(&self.messages),
+                tokens_after: ContextManager::calculate_messages_tokens(&self.messages),
+                summary: None,
+            };
+        }
+
+        let tokens_before = ContextManager::calculate_messages_tokens(&self.messages);
+        let (to_summarize, to_keep) = self.context.partition_for_summary(&self.messages, keep_recent);
+
+        // Build a text summary of the older messages
+        let mut summary_parts = Vec::new();
+        for msg in &to_summarize {
+            let role = match msg.role {
+                crate::api::Role::User => "User",
+                crate::api::Role::Assistant => "Assistant",
+            };
+            
+            for block in &msg.content {
+                match block {
+                    ContentBlock::Text { text } => {
+                        // Truncate long text
+                        let truncated = if text.len() > 200 {
+                            format!("{}...", &text[..200])
+                        } else {
+                            text.clone()
+                        };
+                        summary_parts.push(format!("{role}: {truncated}"));
+                    }
+                    ContentBlock::ToolUse { name, .. } => {
+                        summary_parts.push(format!("{role}: [Used tool: {name}]"));
+                    }
+                    ContentBlock::ToolResult(result) => {
+                        let output_preview = if result.content.len() > 100 {
+                            format!("{}...", &result.content[..100])
+                        } else {
+                            result.content.clone()
+                        };
+                        summary_parts.push(format!("Tool result: {output_preview}"));
+                    }
+                }
+            }
+        }
+
+        let summary_text = format!(
+            "[Conversation Summary - {} earlier messages compacted]\n\n{}",
+            to_summarize.len(),
+            summary_parts.join("\n")
+        );
+
+        // Create new message list: summary + recent messages
+        let mut new_messages = vec![Message::user(format!(
+            "[Context from earlier in conversation:]\n{summary_text}"
+        ))];
+        new_messages.extend(to_keep);
+
+        let messages_before = self.messages.len();
+        self.messages = new_messages;
+        let tokens_after = ContextManager::calculate_messages_tokens(&self.messages);
+
+        CompactResult {
+            messages_before,
+            messages_after: self.messages.len(),
+            tokens_before,
+            tokens_after,
+            summary: Some(summary_text),
+        }
+    }
+}
+
+/// Result of compacting conversation history
+#[derive(Debug)]
+pub struct CompactResult {
+    pub messages_before: usize,
+    pub messages_after: usize,
+    pub tokens_before: usize,
+    pub tokens_after: usize,
+    pub summary: Option<String>,
 }
