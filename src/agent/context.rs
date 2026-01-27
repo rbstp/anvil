@@ -2,7 +2,7 @@
 //!
 //! Handles token counting, context window management, and file tracking.
 
-#![allow(dead_code)] // Module not yet integrated into UI
+#![allow(dead_code)] // Some features not yet fully integrated
 
 use std::collections::HashMap;
 use std::time::Instant;

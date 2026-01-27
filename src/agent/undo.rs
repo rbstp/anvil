@@ -2,7 +2,7 @@
 //!
 //! Tracks file modifications and allows reverting changes.
 
-#![allow(dead_code)] // Module not yet integrated into UI
+#![allow(dead_code)] // Some features not yet fully integrated
 
 use anyhow::Result;
 use chrono::{DateTime, Utc};

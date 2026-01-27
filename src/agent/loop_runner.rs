@@ -1,11 +1,19 @@
 use anyhow::Result;
-use tokio::sync::mpsc;
+use std::path::PathBuf;
+use std::sync::Arc;
+use tokio::sync::{mpsc, Mutex};
 
 use crate::api::{
     AnthropicClient, ContentBlock, Message, StopReason, StreamingEvent, ToolResultBlock,
 };
 use crate::tools::ToolRegistry;
 
+use super::context::ContextManager;
+use super::history::ConversationDb;
+use super::project::{ProjectDetector, ProjectInfo};
+use super::undo::OperationHistory;
+
+#[allow(dead_code)] // Will be used for enhanced context in system prompt
 const SYSTEM_PROMPT: &str = r#"You are Anvil, a DevOps and Platform Engineering focused AI assistant running in a terminal.
 
 ## Core Capabilities
@@ -70,16 +78,179 @@ pub struct Agent {
     tools: ToolRegistry,
     messages: Vec<Message>,
     auto_confirm: bool,
+    /// Context manager for token tracking
+    context: ContextManager,
+    /// Operation history for undo functionality
+    operations: Arc<Mutex<OperationHistory>>,
+    /// Conversation database (optional - created lazily)
+    conversation_db: Option<ConversationDb>,
+    /// Current conversation ID (if persisting)
+    current_conversation_id: Option<String>,
+    /// Detected project info
+    project_info: Option<ProjectInfo>,
 }
 
 impl Agent {
     pub fn new(client: AnthropicClient, tools: ToolRegistry, auto_confirm: bool) -> Self {
+        // Claude's context window is 200k tokens, reserve 8k for response
+        let context = ContextManager::new(200_000, 8192, 1500);
+        let operations = Arc::new(Mutex::new(OperationHistory::with_max_history(50)));
+
         Self {
             client,
             tools,
             messages: Vec::new(),
             auto_confirm,
+            context,
+            operations,
+            conversation_db: None,
+            current_conversation_id: None,
+            project_info: None,
         }
+    }
+
+    /// Initialize conversation database (call once on startup)
+    pub fn init_db(&mut self, db_path: &std::path::Path) -> Result<()> {
+        let db = ConversationDb::open(db_path)?;
+        self.conversation_db = Some(db);
+        Ok(())
+    }
+
+    /// Detect project type in directory
+    pub async fn detect_project(&mut self, path: &std::path::Path) {
+        let info = ProjectDetector::detect(path).await;
+        self.project_info = Some(info);
+    }
+
+    /// Get project info
+    pub fn project_info(&self) -> Option<&ProjectInfo> {
+        self.project_info.as_ref()
+    }
+
+    /// Get operation history (for undo)
+    pub fn operations(&self) -> Arc<Mutex<OperationHistory>> {
+        Arc::clone(&self.operations)
+    }
+
+    /// Get context manager stats
+    pub fn context_stats(&self) -> super::context::TokenStats {
+        self.context.get_stats(&self.messages)
+    }
+
+    /// Get context status
+    pub fn context_status(&self) -> super::context::ContextStatus {
+        self.context.check_status(&self.messages)
+    }
+
+    /// Get conversation database
+    pub fn conversation_db(&self) -> Option<&ConversationDb> {
+        self.conversation_db.as_ref()
+    }
+
+    /// Save current conversation
+    pub fn save_conversation(&mut self, title: Option<&str>) -> Result<String> {
+        let db = self
+            .conversation_db
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("Database not initialized"))?;
+
+        let conv_id = if let Some(id) = &self.current_conversation_id {
+            // Update existing conversation
+            if let Some(t) = title {
+                db.update_conversation_title(id, t)?;
+            }
+            id.clone()
+        } else {
+            // Create new conversation
+            let id = uuid::Uuid::new_v4().to_string();
+            db.create_conversation(&id, title, None)?;
+            self.current_conversation_id = Some(id.clone());
+            id
+        };
+
+        // Save messages
+        for (i, msg) in self.messages.iter().enumerate() {
+            let msg_id = format!("{conv_id}-{i}");
+            db.add_message(&conv_id, &msg_id, msg.role.as_str(), &msg.content, None)?;
+        }
+
+        Ok(conv_id)
+    }
+
+    /// Load a conversation
+    pub fn load_conversation(&mut self, conv_id: &str) -> Result<()> {
+        let db = self
+            .conversation_db
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("Database not initialized"))?;
+
+        let stored_messages = db.get_messages(conv_id)?;
+        let mut messages = Vec::new();
+
+        for stored in stored_messages {
+            let role = match stored.role.as_str() {
+                "user" => crate::api::Role::User,
+                "assistant" => crate::api::Role::Assistant,
+                _ => crate::api::Role::User, // Default to user
+            };
+            messages.push(Message {
+                role,
+                content: stored.content,
+            });
+        }
+
+        self.messages = messages;
+        self.current_conversation_id = Some(conv_id.to_string());
+        Ok(())
+    }
+
+    /// List saved conversations
+    pub fn list_conversations(&self) -> Result<Vec<super::history::ConversationMeta>> {
+        let db = self
+            .conversation_db
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("Database not initialized"))?;
+        db.list_conversations(None)
+    }
+
+    /// Delete a conversation
+    pub fn delete_conversation(&self, conv_id: &str) -> Result<()> {
+        let db = self
+            .conversation_db
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("Database not initialized"))?;
+        db.delete_conversation(conv_id)?;
+        Ok(())
+    }
+
+    /// Record a file operation for undo
+    #[allow(dead_code)] // Will be called from tools when they modify files
+    pub async fn record_file_write(
+        &self,
+        path: PathBuf,
+        old_content: Option<String>,
+        new_content: String,
+        description: &str,
+    ) {
+        let mut ops = self.operations.lock().await;
+        ops.record_write(path, old_content, new_content, description);
+    }
+
+    /// Undo file operations
+    pub async fn undo_operations(&self, count: usize) -> Result<Vec<String>> {
+        let mut ops = self.operations.lock().await;
+        let results = ops.undo_multiple(count).await?;
+
+        Ok(results
+            .into_iter()
+            .map(|r| {
+                if r.success {
+                    format!("Undone: {}", r.message)
+                } else {
+                    format!("Failed: {}", r.message)
+                }
+            })
+            .collect())
     }
 
     /// Get the tool registry for UI to check confirmations

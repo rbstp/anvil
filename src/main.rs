@@ -7,6 +7,7 @@ mod ui;
 use anyhow::Result;
 use clap::Parser;
 use std::path::PathBuf;
+use tracing::info;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
 
 #[derive(Parser)]
@@ -31,6 +32,10 @@ struct Cli {
     /// Enable debug logging
     #[arg(long, default_value_t = false)]
     debug: bool,
+
+    /// Disable conversation history persistence
+    #[arg(long, default_value_t = false)]
+    no_history: bool,
 }
 
 #[tokio::main]
@@ -66,6 +71,24 @@ async fn main() -> Result<()> {
     let client = api::AnthropicClient::new(&api_key, &cli.model);
     let tool_registry = tools::ToolRegistry::new_with_defaults();
     let mut agent = agent::Agent::new(client, tool_registry, cli.yes);
+
+    // Initialize conversation database unless disabled
+    if !cli.no_history {
+        if let Some(data_dir) = dirs::data_local_dir() {
+            let anvil_dir = data_dir.join("anvil");
+            std::fs::create_dir_all(&anvil_dir)?;
+            let db_path = anvil_dir.join("history.db");
+            if let Err(e) = agent.init_db(&db_path) {
+                info!("Could not initialize history database: {e}");
+            }
+        }
+    }
+
+    // Detect project type
+    agent.detect_project(&work_dir).await;
+    if let Some(info) = agent.project_info() {
+        info!("Detected project: {:?}", info.project_type);
+    }
 
     // Run in appropriate mode
     if let Some(prompt) = cli.prompt {

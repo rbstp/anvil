@@ -2,7 +2,7 @@
 //!
 //! Stores conversations, messages, and tool executions for later retrieval.
 
-#![allow(dead_code)] // Module not yet integrated into UI
+#![allow(dead_code)] // Some features not yet fully integrated
 
 use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};

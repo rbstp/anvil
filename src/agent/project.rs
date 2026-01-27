@@ -2,8 +2,6 @@
 //!
 //! Automatically detects project type and loads relevant context files.
 
-#![allow(dead_code)] // Module not yet integrated into UI
-
 use std::path::{Path, PathBuf};
 use tokio::fs;
 

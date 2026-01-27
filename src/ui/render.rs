@@ -3,6 +3,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Paragraph, Wrap};
 use ratatui::Frame;
+use serde::Serialize;
 
 use super::syntax;
 
@@ -35,7 +36,7 @@ impl Default for Theme {
 }
 
 /// Message types for display
-#[derive(Clone)]
+#[derive(Clone, Serialize)]
 pub enum MessageBlock {
     User(String),
     Assistant(String),
@@ -156,6 +157,26 @@ impl MessageBlock {
                     Line::from(""),
                 ]
             }
+        }
+    }
+
+    /// Export message as plain text string
+    pub fn to_export_string(&self) -> String {
+        match self {
+            MessageBlock::User(text) => format!("**User:**\n{text}"),
+            MessageBlock::Assistant(text) => format!("**Anvil:**\n{text}"),
+            MessageBlock::ToolCall { name, input } => {
+                format!("**Tool Call: {name}**\n```json\n{input}\n```")
+            }
+            MessageBlock::ToolResult {
+                name,
+                output,
+                is_error,
+            } => {
+                let status = if *is_error { "Error" } else { "Success" };
+                format!("**Tool Result ({name} - {status}):**\n```\n{output}\n```")
+            }
+            MessageBlock::System(text) => format!("*System: {text}*"),
         }
     }
 }

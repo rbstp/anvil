@@ -36,6 +36,16 @@ pub enum Role {
     Assistant,
 }
 
+impl Role {
+    /// Get the string representation of the role
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Role::User => "user",
+            Role::Assistant => "assistant",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ContentBlock {

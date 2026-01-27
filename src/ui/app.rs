@@ -19,7 +19,9 @@ use tokio::sync::mpsc;
 use tui_textarea::{Input, TextArea};
 
 use super::render::{self, MessageBlock, Theme};
-use crate::agent::{Agent, AgentEvent};
+use crate::agent::{
+    Agent, AgentEvent, Command, CommandPalette, ContextStatus, ExportFormat, ProjectDetector,
+};
 
 enum AppState {
     Idle,
@@ -268,20 +270,242 @@ async fn run_app(
                                                 .title(" Message "),
                                         );
 
-                                        // Handle special commands
-                                        if prompt == "/clear" {
-                                            app.messages.clear();
-                                            app.agent.clear_history();
-                                            app.messages.push(MessageBlock::System("Conversation cleared.".to_string()));
-                                            continue;
+                                        // Parse and handle commands
+                                        match CommandPalette::parse(&prompt) {
+                                            Ok(Command::Help) => {
+                                                app.messages.push(MessageBlock::System(
+                                                    CommandPalette::help().to_string()
+                                                ));
+                                                app.scroll_to_bottom();
+                                                continue;
+                                            }
+                                            Ok(Command::Clear) => {
+                                                app.messages.clear();
+                                                app.agent.clear_history();
+                                                app.messages.push(MessageBlock::System("Conversation cleared.".to_string()));
+                                                continue;
+                                            }
+                                            Ok(Command::Quit) => {
+                                                return Ok(());
+                                            }
+                                            Ok(Command::Context) => {
+                                                let stats = app.agent.context_stats();
+                                                let status = app.agent.context_status();
+                                                let status_msg = match status {
+                                                    ContextStatus::Ok => "OK",
+                                                    ContextStatus::Warning { .. } => "WARNING",
+                                                    ContextStatus::Full => "FULL",
+                                                };
+                                                app.messages.push(MessageBlock::System(format!(
+                                                    "Context Status: {}\n\
+                                                    Tokens used: {} ({:.1}%)\n\
+                                                    Available: {}\n\
+                                                    Messages tokens: {}\n\
+                                                    Files tokens: {}",
+                                                    status_msg,
+                                                    stats.estimated_total,
+                                                    stats.percentage_used,
+                                                    stats.available,
+                                                    stats.messages_tokens,
+                                                    stats.files_tokens
+                                                )));
+                                                app.scroll_to_bottom();
+                                                continue;
+                                            }
+                                            Ok(Command::Undo { count }) => {
+                                                let results = app.agent.undo_operations(count).await?;
+                                                if results.is_empty() {
+                                                    app.messages.push(MessageBlock::System(
+                                                        "Nothing to undo.".to_string()
+                                                    ));
+                                                } else {
+                                                    app.messages.push(MessageBlock::System(
+                                                        results.join("\n")
+                                                    ));
+                                                }
+                                                app.scroll_to_bottom();
+                                                continue;
+                                            }
+                                            Ok(Command::Operations) => {
+                                                let ops = app.agent.operations();
+                                                let summary = ops.lock().await.summary(10);
+                                                app.messages.push(MessageBlock::System(summary));
+                                                app.scroll_to_bottom();
+                                                continue;
+                                            }
+                                            Ok(Command::Project) => {
+                                                if let Some(info) = app.agent.project_info() {
+                                                    app.messages.push(MessageBlock::System(
+                                                        ProjectDetector::format_project_info(info)
+                                                    ));
+                                                } else {
+                                                    app.messages.push(MessageBlock::System(
+                                                        "No project detected. Run in a project directory.".to_string()
+                                                    ));
+                                                }
+                                                app.scroll_to_bottom();
+                                                continue;
+                                            }
+                                            Ok(Command::History) => {
+                                                match app.agent.list_conversations() {
+                                                    Ok(convs) if convs.is_empty() => {
+                                                        app.messages.push(MessageBlock::System(
+                                                            "No saved conversations.".to_string()
+                                                        ));
+                                                    }
+                                                    Ok(convs) => {
+                                                        let list = convs.iter()
+                                                            .map(|c| format!(
+                                                                "- {} ({})",
+                                                                c.title.as_deref().unwrap_or(&c.id),
+                                                                c.created_at
+                                                            ))
+                                                            .collect::<Vec<_>>()
+                                                            .join("\n");
+                                                        app.messages.push(MessageBlock::System(
+                                                            format!("Saved Conversations:\n{list}")
+                                                        ));
+                                                    }
+                                                    Err(e) => {
+                                                        app.messages.push(MessageBlock::System(
+                                                            format!("Error: {e}")
+                                                        ));
+                                                    }
+                                                }
+                                                app.scroll_to_bottom();
+                                                continue;
+                                            }
+                                            Ok(Command::Save { name }) => {
+                                                match app.agent.save_conversation(name.as_deref()) {
+                                                    Ok(id) => {
+                                                        app.messages.push(MessageBlock::System(
+                                                            format!("Conversation saved: {id}")
+                                                        ));
+                                                    }
+                                                    Err(e) => {
+                                                        app.messages.push(MessageBlock::System(
+                                                            format!("Error saving: {e}")
+                                                        ));
+                                                    }
+                                                }
+                                                app.scroll_to_bottom();
+                                                continue;
+                                            }
+                                            Ok(Command::Load { name }) => {
+                                                match app.agent.load_conversation(&name) {
+                                                    Ok(()) => {
+                                                        app.messages.clear();
+                                                        app.messages.push(MessageBlock::System(
+                                                            format!("Loaded conversation: {name}")
+                                                        ));
+                                                        // TODO: Replay messages into UI
+                                                    }
+                                                    Err(e) => {
+                                                        app.messages.push(MessageBlock::System(
+                                                            format!("Error loading: {e}")
+                                                        ));
+                                                    }
+                                                }
+                                                app.scroll_to_bottom();
+                                                continue;
+                                            }
+                                            Ok(Command::Delete { name }) => {
+                                                match app.agent.delete_conversation(&name) {
+                                                    Ok(()) => {
+                                                        app.messages.push(MessageBlock::System(
+                                                            format!("Deleted conversation: {name}")
+                                                        ));
+                                                    }
+                                                    Err(e) => {
+                                                        app.messages.push(MessageBlock::System(
+                                                            format!("Error deleting: {e}")
+                                                        ));
+                                                    }
+                                                }
+                                                app.scroll_to_bottom();
+                                                continue;
+                                            }
+                                            Ok(Command::Cd { path }) => {
+                                                match std::env::set_current_dir(&path) {
+                                                    Ok(()) => {
+                                                        // Re-detect project
+                                                        app.agent.detect_project(&path).await;
+                                                        app.messages.push(MessageBlock::System(
+                                                            format!("Changed directory to: {}", path.display())
+                                                        ));
+                                                    }
+                                                    Err(e) => {
+                                                        app.messages.push(MessageBlock::System(
+                                                            format!("Error: {e}")
+                                                        ));
+                                                    }
+                                                }
+                                                app.scroll_to_bottom();
+                                                continue;
+                                            }
+                                            Ok(Command::Env { key, value }) => {
+                                                std::env::set_var(&key, &value);
+                                                app.messages.push(MessageBlock::System(
+                                                    format!("Set {key}={value}")
+                                                ));
+                                                app.scroll_to_bottom();
+                                                continue;
+                                            }
+                                            Ok(Command::Export { format }) => {
+                                                // Export current conversation
+                                                if app.agent.conversation_db().is_some() {
+                                                    let output = match format {
+                                                        ExportFormat::Json => {
+                                                            serde_json::to_string_pretty(&app.messages)
+                                                                .unwrap_or_else(|e| format!("Error: {e}"))
+                                                        }
+                                                        ExportFormat::Markdown => {
+                                                            app.messages.iter()
+                                                                .map(|m| m.to_export_string())
+                                                                .collect::<Vec<_>>()
+                                                                .join("\n\n---\n\n")
+                                                        }
+                                                    };
+                                                    app.messages.push(MessageBlock::System(
+                                                        format!("Exported ({format}):\n{output}")
+                                                    ));
+                                                } else {
+                                                    // Simple export without DB
+                                                    let output = app.messages.iter()
+                                                        .map(|m| m.to_export_string())
+                                                        .collect::<Vec<_>>()
+                                                        .join("\n\n---\n\n");
+                                                    app.messages.push(MessageBlock::System(
+                                                        format!("Exported:\n{output}")
+                                                    ));
+                                                }
+                                                app.scroll_to_bottom();
+                                                continue;
+                                            }
+                                            Ok(Command::Model { name: _ }) | Ok(Command::Config) | Ok(Command::Compact) => {
+                                                app.messages.push(MessageBlock::System(
+                                                    "Command not yet implemented.".to_string()
+                                                ));
+                                                app.scroll_to_bottom();
+                                                continue;
+                                            }
+                                            Ok(Command::Message(msg)) => {
+                                                // Regular message - send to agent
+                                                app.messages.push(MessageBlock::User(msg.clone()));
+                                                app.state = AppState::Processing;
+                                                app.current_streaming_text.clear();
+                                                app.scroll_to_bottom();
+
+                                                app.agent.run_streaming(&msg, event_tx.clone()).await?;
+                                            }
+                                            Err(e) => {
+                                                app.messages.push(MessageBlock::System(
+                                                    format!("Error: {e}")
+                                                ));
+                                                app.scroll_to_bottom();
+                                                continue;
+                                            }
                                         }
-
-                                        app.messages.push(MessageBlock::User(prompt.clone()));
-                                        app.state = AppState::Processing;
-                                        app.current_streaming_text.clear();
-                                        app.scroll_to_bottom();
-
-                                        app.agent.run_streaming(&prompt, event_tx.clone()).await?;
                                     }
                                     KeyCode::PageUp => app.scroll_up(10),
                                     KeyCode::PageDown => app.scroll_down(10),

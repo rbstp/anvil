@@ -5,15 +5,17 @@ mod loop_runner;
 mod project;
 mod undo;
 
-// These modules are newly implemented and will be integrated in the UI layer
-#[allow(unused_imports)]
 pub use commands::{Command, CommandPalette, ExportFormat};
+pub use context::ContextStatus;
+pub use loop_runner::{Agent, AgentEvent};
+pub use project::ProjectDetector;
+
+// Re-export types that may be used by consumers of this module
 #[allow(unused_imports)]
-pub use context::{ContextManager, ContextStatus, FileContext, TokenStats};
+pub use context::{ContextManager, FileContext, TokenStats};
 #[allow(unused_imports)]
 pub use history::{ConversationDb, ConversationMeta, StoredMessage, StoredToolExecution};
-pub use loop_runner::{Agent, AgentEvent};
 #[allow(unused_imports)]
-pub use project::{ProjectDetector, ProjectInfo, ProjectType};
+pub use project::{ProjectInfo, ProjectType};
 #[allow(unused_imports)]
 pub use undo::{FileOperation, OperationHistory, UndoResult};

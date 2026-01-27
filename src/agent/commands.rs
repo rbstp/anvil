@@ -2,7 +2,7 @@
 //!
 //! Provides commands like /help, /save, /load, /undo, etc.
 
-#![allow(dead_code)] // Module not yet integrated into UI
+#![allow(dead_code)] // Some commands not yet fully implemented
 
 use anyhow::{bail, Result};
 use std::path::PathBuf;
