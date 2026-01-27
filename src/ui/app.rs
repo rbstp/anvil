@@ -22,7 +22,8 @@ use super::input_history::InputHistory;
 use super::render::{self, MessageBlock};
 use super::themes::{SimpleTheme, Theme};
 use crate::agent::{
-    Agent, AgentEvent, Command, CommandPalette, ContextStatus, ExportFormat, ProjectDetector,
+    Agent, AgentEvent, Command, CommandPalette, ContextStatus, ExportFormat, PlanAction,
+    ProjectDetector,
 };
 
 enum AppState {
@@ -636,6 +637,74 @@ async fn run_app(
                                                 app.messages.push(MessageBlock::System(
                                                     "Command not yet implemented.".to_string()
                                                 ));
+                                                app.scroll_to_bottom();
+                                                continue;
+                                            }
+                                            Ok(Command::Plan { action }) => {
+                                                match action {
+                                                    PlanAction::Enable => {
+                                                        app.agent.enable_plan_mode();
+                                                        app.messages.push(MessageBlock::System(
+                                                            "📋 Plan mode enabled.\n\n\
+                                                            Your next message will generate a plan instead of executing directly.\n\
+                                                            After reviewing the plan, use /execute to run it or /plan cancel to discard.".to_string()
+                                                        ));
+                                                    }
+                                                    PlanAction::Show => {
+                                                        if let Some(plan) = app.agent.current_plan() {
+                                                            app.messages.push(MessageBlock::System(plan.format()));
+                                                        } else {
+                                                            app.messages.push(MessageBlock::System(
+                                                                "No plan currently active.\n\
+                                                                Use /plan to enable plan mode.".to_string()
+                                                            ));
+                                                        }
+                                                    }
+                                                    PlanAction::Cancel => {
+                                                        if app.agent.is_plan_mode() {
+                                                            app.agent.cancel_plan_mode();
+                                                            app.messages.push(MessageBlock::System(
+                                                                "Plan mode cancelled.".to_string()
+                                                            ));
+                                                        } else {
+                                                            app.messages.push(MessageBlock::System(
+                                                                "No plan currently active.".to_string()
+                                                            ));
+                                                        }
+                                                    }
+                                                    PlanAction::Help => {
+                                                        app.messages.push(MessageBlock::System(
+                                                            "📋 Plan Mode Help\n\n\
+                                                            Plan mode lets you review changes before they're made.\n\n\
+                                                            Commands:\n\
+                                                            /plan          - Enable plan mode for next request\n\
+                                                            /plan show     - Show current plan\n\
+                                                            /plan cancel   - Cancel current plan\n\
+                                                            /execute       - Execute approved plan\n\n\
+                                                            Workflow:\n\
+                                                            1. /plan\n\
+                                                            2. Type your request\n\
+                                                            3. Review the generated plan\n\
+                                                            4. /execute to run, or /plan cancel to discard".to_string()
+                                                        ));
+                                                    }
+                                                }
+                                                app.scroll_to_bottom();
+                                                continue;
+                                            }
+                                            Ok(Command::Execute) => {
+                                                // TODO: Execute the pending plan
+                                                if app.agent.current_plan().is_some() {
+                                                    app.messages.push(MessageBlock::System(
+                                                        "Plan execution is not yet fully implemented.\n\
+                                                        The plan system is available for review purposes.".to_string()
+                                                    ));
+                                                } else {
+                                                    app.messages.push(MessageBlock::System(
+                                                        "No plan to execute.\n\
+                                                        Use /plan to enable plan mode first.".to_string()
+                                                    ));
+                                                }
                                                 app.scroll_to_bottom();
                                                 continue;
                                             }

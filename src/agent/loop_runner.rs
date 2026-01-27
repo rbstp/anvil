@@ -12,6 +12,7 @@ use super::context::ContextManager;
 use super::history::ConversationDb;
 use super::instructions::{self, ProjectInstructions};
 use super::models::{Model, ModelRegistry};
+use super::plan::PlanMode;
 use super::project::{ProjectDetector, ProjectInfo};
 use super::undo::OperationHistory;
 
@@ -94,6 +95,8 @@ pub struct Agent {
     model_registry: ModelRegistry,
     /// Project-specific instructions (from CLAUDE.md/AGENT.md)
     project_instructions: Option<ProjectInstructions>,
+    /// Plan mode state
+    plan_mode: PlanMode,
 }
 
 impl Agent {
@@ -115,6 +118,7 @@ impl Agent {
             project_info: None,
             model_registry,
             project_instructions: None,
+            plan_mode: PlanMode::default(),
         }
     }
 
@@ -146,6 +150,40 @@ impl Agent {
         if let Some(info) = &self.project_info {
             self.project_instructions = instructions::load_instructions(&info.root).await;
         }
+    }
+
+    /// Get the current plan mode state
+    #[allow(dead_code)] // Will be used for full plan execution
+    pub fn plan_mode(&self) -> &PlanMode {
+        &self.plan_mode
+    }
+
+    /// Get mutable reference to plan mode
+    #[allow(dead_code)] // Will be used for full plan execution
+    pub fn plan_mode_mut(&mut self) -> &mut PlanMode {
+        &mut self.plan_mode
+    }
+
+    /// Check if plan mode is active
+    pub fn is_plan_mode(&self) -> bool {
+        self.plan_mode.is_active()
+    }
+
+    /// Enable plan mode
+    pub fn enable_plan_mode(&mut self) {
+        self.plan_mode = PlanMode::Generating {
+            request: String::new(),
+        };
+    }
+
+    /// Cancel plan mode
+    pub fn cancel_plan_mode(&mut self) {
+        self.plan_mode.cancel();
+    }
+
+    /// Get the current plan if any
+    pub fn current_plan(&self) -> Option<&super::plan::Plan> {
+        self.plan_mode.current_plan()
     }
 
     /// Get the current model ID

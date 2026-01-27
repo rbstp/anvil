@@ -32,6 +32,10 @@ pub enum Command {
     Theme { name: Option<String> },
     /// Show or reload project instructions
     Instructions { reload: bool },
+    /// Plan mode commands
+    Plan { action: PlanAction },
+    /// Execute an approved plan
+    Execute,
     /// Summarize and compact history
     Compact,
     /// Export conversation
@@ -50,6 +54,19 @@ pub enum Command {
     Quit,
     /// Not a command - regular message
     Message(String),
+}
+
+/// Actions for the /plan command
+#[derive(Debug, Clone)]
+pub enum PlanAction {
+    /// Enable plan mode (generate plan for next request)
+    Enable,
+    /// Show current plan
+    Show,
+    /// Cancel current plan
+    Cancel,
+    /// Show plan mode help
+    Help,
 }
 
 /// Export format for conversations
@@ -154,6 +171,19 @@ impl CommandPalette {
                 Ok(Command::Instructions { reload })
             }
 
+            "plan" => {
+                let action = match args.to_lowercase().as_str() {
+                    "" | "on" | "enable" => PlanAction::Enable,
+                    "show" | "status" => PlanAction::Show,
+                    "cancel" | "off" | "disable" => PlanAction::Cancel,
+                    "help" | "?" => PlanAction::Help,
+                    _ => bail!("Unknown plan action: {args}. Use: enable, show, cancel, help"),
+                };
+                Ok(Command::Plan { action })
+            }
+
+            "execute" | "exec" | "run" => Ok(Command::Execute),
+
             "compact" => Ok(Command::Compact),
 
             "export" | "exp" => {
@@ -228,6 +258,12 @@ Context & Model
   /instructions, /inst   Show loaded project instructions
   /instructions reload   Reload instructions from file
 
+Plan Mode
+  /plan                  Enable plan mode for next request
+  /plan show             Show current plan
+  /plan cancel           Cancel current plan
+  /execute, /exec        Execute an approved plan
+
 File Operations
   /undo [n]              Undo last n file operations (default: 1)
   /operations, /ops      Show file operation history
@@ -244,6 +280,7 @@ Examples:
   /env AWS_PROFILE=prod     Set AWS profile
   /theme dracula            Switch to dracula theme
   /model opus               Switch to Opus model
+  /plan                     Enable plan mode before complex task
 "#
     }
 
@@ -261,6 +298,8 @@ Examples:
             "/model",
             "/theme",
             "/instructions",
+            "/plan",
+            "/execute",
             "/compact",
             "/export",
             "/config",

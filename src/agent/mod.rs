@@ -4,13 +4,18 @@ mod history;
 mod instructions;
 mod loop_runner;
 mod models;
+mod plan;
 mod project;
 mod undo;
 
-pub use commands::{Command, CommandPalette, ExportFormat};
+pub use commands::{Command, CommandPalette, ExportFormat, PlanAction};
 pub use context::ContextStatus;
 pub use loop_runner::{Agent, AgentEvent};
 pub use project::ProjectDetector;
+
+// Re-export plan types (will be used for full plan execution)
+#[allow(unused_imports)]
+pub use plan::{Plan, PlanMode, PlanStep, StepStatus};
 
 // Re-export types for external use
 #[allow(unused_imports)]
