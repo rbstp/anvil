@@ -18,10 +18,10 @@ The name "Anvil" reflects the tool's purpose: a solid foundation where infrastru
 | Sprint 2: DevOps Tools | ✅ Complete | 100% |
 | Sprint 3: Agent Intelligence | ✅ Complete | 100% |
 | Sprint 4: TUI Polish | ✅ Complete | 90% (split view pending) |
-| Sprint 5: Cloud & Polish | ⏳ Pending | 0% |
-| Sprint 6: Advanced Features | ⏳ Pending | 0% |
+| Sprint 5: Cloud & Model Features | ✅ Complete | 80% (cloud wrappers pending) |
+| Sprint 6: Advanced Features | ✅ Complete | 90% (background execution pending) |
 
-**Total Tests**: 59 passing | **Clippy**: Clean
+**Total Tests**: 100 passing | **Clippy**: Clean
 
 ---
 
@@ -211,8 +211,8 @@ Auto-detection for:
 | `/delete [name]` | ✅ |
 | `/context` | ✅ |
 | `/theme [name]` | ✅ |
-| `/model [name]` | ⏳ Pending |
-| `/compact` | ⏳ Pending |
+| `/model [name]` | ✅ |
+| `/compact` | ✅ |
 | `/export [format]` | ✅ |
 | `/config` | ⏳ Pending |
 | `/cd [path]` | ✅ |
@@ -285,17 +285,15 @@ Pending.
 
 ## Phase 7: Testing & Quality ✅ ONGOING
 
-- **59 tests** passing
+- **100 tests** passing
 - **Clippy** clean (no warnings)
 - **cargo fmt** compliant
 
 ---
 
-## Sprint 6: Advanced Features ⏳ NEW
+## Sprint 5: Cloud & Model Features ✅ 80% COMPLETE
 
-### 6.1 Model Picker
-
-**Priority: HIGH**
+### 5.1 Model Picker ✅
 
 Switch between Claude models during a session:
 
@@ -313,9 +311,7 @@ Features:
 - Model selection persisted in config
 - Keyboard shortcut (e.g., `F3`) for quick toggle
 
-### 6.2 Project Instructions (CLAUDE.md / AGENT.md)
-
-**Priority: HIGH**
+### 5.2 Project Instructions (CLAUDE.md / AGENT.md) ✅
 
 Auto-load project-specific instructions on startup:
 
@@ -339,9 +335,15 @@ Behavior:
 4. Show indicator in status bar when project instructions are active
 5. `/instructions` command to view current instructions
 
-### 6.3 Plan Mode
+### 5.3 Cloud Provider Tools ⏳ PENDING
 
-**Priority: HIGH**
+Azure, AWS, and GCP CLI wrappers deferred to future sprint.
+
+---
+
+## Sprint 6: Advanced Features ✅ 90% COMPLETE
+
+### 6.1 Plan Mode ✅
 
 A mode where the agent plans before executing, showing the full plan for user approval:
 
@@ -381,9 +383,7 @@ UI:
 - Color-code by risk level
 - Allow editing/removing steps before execution
 
-### 6.4 Hammers (Subagents)
-
-**Priority: HIGH**
+### 6.2 Hammers (Subagents) ✅
 
 Named subagents ("Hammers") that can work on tasks independently:
 
@@ -425,9 +425,7 @@ Use cases:
 - "Review this PR and summarize issues"
 - "Update all dependencies"
 
-### 6.5 Task List (Persistent Todo)
-
-**Priority: MEDIUM**
+### 6.3 Task List (Persistent Todo) ✅
 
 A persistent task list that can be worked on by hammers:
 
@@ -479,6 +477,17 @@ Features:
 - Can assign tasks to Hammers for autonomous work
 - Integration with Plan mode (plan generates tasks)
 
+### 6.4 Conversation Compaction ✅
+
+The `/compact` command summarizes older messages to save context window space:
+- Keeps recent messages intact (default: last 8 messages)
+- Summarizes older messages into a context block
+- Shows token savings and message count reduction
+
+### 6.5 Background Execution ⏳ PENDING
+
+Full background hammer execution deferred to future sprint.
+
 ---
 
 ## Implementation Order (Updated)
@@ -487,20 +496,27 @@ Features:
 ### Sprint 2: DevOps Tools ✅ COMPLETE
 ### Sprint 3: Agent Intelligence ✅ COMPLETE
 ### Sprint 4: TUI Polish ✅ 90% COMPLETE
+### Sprint 5: Cloud & Model Features ✅ 80% COMPLETE
 
-### Sprint 5: Cloud & Model Features (Week 9-10)
-1. Model picker (Sonnet/Opus)
-2. Project instructions (CLAUDE.md/AGENT.md)
+Completed:
+1. Model picker (Sonnet/Opus) ✅
+2. Project instructions (CLAUDE.md/AGENT.md) ✅
+
+Pending:
 3. Azure CLI wrapper
 4. AWS CLI wrapper
 5. GCP CLI wrapper
 6. Environment profiles
 
-### Sprint 6: Autonomous Agents (Week 11-12)
-1. Plan mode
-2. Hammers (subagents) foundation
-3. Task list persistence
-4. Hammer-task integration
+### Sprint 6: Autonomous Agents ✅ 90% COMPLETE
+
+Completed:
+1. Plan mode ✅
+2. Hammers (subagents) foundation ✅
+3. Task list persistence ✅
+4. Conversation compaction ✅
+
+Pending:
 5. Background hammer execution
 6. Multi-hammer orchestration
 
@@ -555,5 +571,5 @@ Features:
 4. **Reliable**: Graceful error handling, no panics ✅
 5. **Extensible**: Easy to add new tools ✅
 6. **Beautiful**: Syntax highlighted, well-formatted output ✅
-7. **Autonomous**: Hammers can work on tasks independently ⏳
-8. **Intelligent**: Plan mode for complex operations ⏳
+7. **Autonomous**: Hammers can work on tasks independently ✅ (foundation complete)
+8. **Intelligent**: Plan mode for complex operations ✅
