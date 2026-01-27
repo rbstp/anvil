@@ -29,7 +29,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Cache cargo registry
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           key: cargo-registry-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
           path: |
@@ -39,7 +39,7 @@ jobs:
             cargo-registry-${{ runner.os }}-
 
       - name: Cache cargo build
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           key: cargo-build-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
           path: target
@@ -79,7 +79,7 @@ jobs:
           components: clippy
 
       - name: Cache cargo registry
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           key: cargo-registry-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
           path: |
@@ -89,7 +89,7 @@ jobs:
             cargo-registry-${{ runner.os }}-
 
       - name: Cache cargo build
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           key: cargo-build-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
           path: target
@@ -111,7 +111,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Cache cargo registry
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           key: cargo-registry-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
           path: |
@@ -121,7 +121,7 @@ jobs:
             cargo-registry-${{ runner.os }}-
 
       - name: Cache cargo build
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           key: cargo-build-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
           path: target
@@ -161,7 +161,7 @@ jobs:
           targets: ${{ matrix.target }}
 
       - name: Cache cargo registry
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           key: cargo-registry-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
           path: |
@@ -171,7 +171,7 @@ jobs:
             cargo-registry-${{ runner.os }}-
 
       - name: Cache cargo build
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           key: cargo-build-${{ matrix.target }}-${{ hashFiles('**/Cargo.lock') }}
           path: target
