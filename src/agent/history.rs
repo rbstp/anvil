@@ -149,7 +149,7 @@ impl ConversationDb {
             "#,
         )?;
 
-        let rows = stmt.query_map([limit], |row| {
+        let rows = stmt.query_map([limit as i64], |row| {
             Ok(ConversationMeta {
                 id: row.get(0)?,
                 title: row.get(1)?,
