@@ -7,6 +7,7 @@ mod str_replace;
 mod write_file;
 
 // DevOps tool modules
+pub mod azure;
 pub mod docker;
 pub mod git;
 pub mod kubernetes;
@@ -21,6 +22,7 @@ pub use str_replace::StrReplaceTool;
 pub use write_file::WriteFileTool;
 
 // DevOps tools
+pub use azure::AzureTool;
 pub use docker::DockerTool;
 pub use git::GitTool;
 pub use kubernetes::KubectlTool;

@@ -5,7 +5,7 @@ use anyhow::{Context, Result};
 use serde_json::Value;
 
 use super::{
-    BashTool, DockerTool, GitTool, KubectlTool, ListDirTool, ReadFileTool, SearchTool,
+    AzureTool, BashTool, DockerTool, GitTool, KubectlTool, ListDirTool, ReadFileTool, SearchTool,
     StrReplaceTool, TerraformTool, ToolImpl, ToolResult, WriteFileTool,
 };
 use crate::api::Tool;
@@ -37,6 +37,7 @@ impl ToolRegistry {
         registry.register(GitTool);
         registry.register(DockerTool);
         registry.register(TerraformTool);
+        registry.register(AzureTool);
 
         registry
     }
