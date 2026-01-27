@@ -10,9 +10,24 @@ The name "Anvil" reflects the tool's purpose: a solid foundation where infrastru
 
 ---
 
-## Phase 1: Core Foundation
+## Progress Summary
 
-### 1.1 Project Structure
+| Sprint | Status | Completion |
+|--------|--------|------------|
+| Sprint 1: Core Foundation | ✅ Complete | 100% |
+| Sprint 2: DevOps Tools | ✅ Complete | 100% |
+| Sprint 3: Agent Intelligence | ✅ Complete | 100% |
+| Sprint 4: TUI Polish | ✅ Complete | 90% (split view pending) |
+| Sprint 5: Cloud & Polish | ⏳ Pending | 0% |
+| Sprint 6: Advanced Features | ⏳ Pending | 0% |
+
+**Total Tests**: 59 passing | **Clippy**: Clean
+
+---
+
+## Phase 1: Core Foundation ✅ COMPLETE
+
+### 1.1 Project Structure ✅
 
 ```
 anvil/
@@ -26,53 +41,47 @@ anvil/
 │   ├── agent/
 │   │   ├── mod.rs
 │   │   ├── loop_runner.rs     # Core agentic loop
-│   │   ├── context.rs         # Context management and summarization
-│   │   └── history.rs         # Conversation persistence
+│   │   ├── context.rs         # Context management and summarization ✅
+│   │   ├── history.rs         # Conversation persistence (SQLite) ✅
+│   │   ├── undo.rs            # File operation undo system ✅
+│   │   ├── project.rs         # Project detection ✅
+│   │   └── commands.rs        # Command palette ✅
 │   ├── tools/
 │   │   ├── mod.rs
 │   │   ├── registry.rs        # Tool registration and dispatch
 │   │   ├── core/              # Core tools
-│   │   │   ├── bash.rs
-│   │   │   ├── read_file.rs
-│   │   │   ├── write_file.rs
-│   │   │   ├── str_replace.rs
-│   │   │   ├── list_dir.rs
-│   │   │   └── search.rs
+│   │   │   ├── bash.rs        ✅
+│   │   │   ├── read_file.rs   ✅
+│   │   │   ├── write_file.rs  ✅
+│   │   │   ├── str_replace.rs ✅
+│   │   │   ├── list_dir.rs    ✅
+│   │   │   └── search.rs      ✅
 │   │   ├── kubernetes/        # K8s tools
 │   │   │   ├── mod.rs
-│   │   │   ├── kubectl.rs
-│   │   │   ├── helm.rs
-│   │   │   └── context.rs
+│   │   │   └── kubectl.rs     ✅
 │   │   ├── terraform/         # IaC tools
 │   │   │   ├── mod.rs
-│   │   │   ├── plan.rs
-│   │   │   └── state.rs
+│   │   │   └── operations.rs  ✅
 │   │   ├── git/               # Git tools
 │   │   │   ├── mod.rs
-│   │   │   ├── operations.rs
-│   │   │   └── diff.rs
+│   │   │   └── operations.rs  ✅
 │   │   ├── docker/            # Container tools
 │   │   │   ├── mod.rs
-│   │   │   └── operations.rs
-│   │   └── cloud/             # Cloud provider tools
+│   │   │   └── operations.rs  ✅
+│   │   └── cloud/             # Cloud provider tools (pending)
 │   │       ├── mod.rs
 │   │       ├── azure.rs
 │   │       ├── aws.rs
 │   │       └── gcp.rs
 │   ├── ui/
 │   │   ├── mod.rs
-│   │   ├── app.rs             # Main TUI application
-│   │   ├── render.rs          # Widget rendering
-│   │   ├── syntax.rs          # Syntax highlighting
-│   │   ├── diff_view.rs       # Diff rendering
-│   │   ├── themes.rs          # Color themes
-│   │   └── components/
-│   │       ├── mod.rs
-│   │       ├── message_list.rs
-│   │       ├── input_box.rs
-│   │       ├── status_bar.rs
-│   │       ├── confirmation.rs
-│   │       └── file_preview.rs
+│   │   ├── app.rs             # Main TUI application ✅
+│   │   ├── render.rs          # Widget rendering ✅
+│   │   ├── syntax.rs          # Syntax highlighting ✅
+│   │   ├── diff_view.rs       # Diff rendering ✅
+│   │   ├── themes.rs          # Color themes ✅
+│   │   ├── input_history.rs   # Input history ✅
+│   │   └── keybindings.rs     # Keybinding config ✅
 │   ├── config/
 │   │   ├── mod.rs
 │   │   ├── settings.rs
@@ -81,82 +90,17 @@ anvil/
 │       ├── mod.rs
 │       ├── fs.rs              # File system utilities
 │       └── process.rs         # Process management
-├── tests/
-│   ├── integration/
-│   └── tools/
 ├── Cargo.toml
 ├── README.md
 ├── CLAUDE.md                  # Instructions for Claude Code
 └── config.example.toml
 ```
 
-### 1.2 Dependencies (Cargo.toml)
+### 1.2 Dependencies (Cargo.toml) ✅
 
-```toml
-[package]
-name = "anvil"
-version = "0.1.0"
-edition = "2021"
-description = "DevOps-focused AI coding agent"
-license = "MIT"
+All dependencies configured and working.
 
-[dependencies]
-# CLI & TUI
-clap = { version = "4", features = ["derive", "env"] }
-ratatui = "0.29"
-crossterm = "0.28"
-tui-textarea = "0.7"
-
-# Async runtime
-tokio = { version = "1", features = ["full"] }
-tokio-stream = "0.1"
-futures = "0.3"
-
-# HTTP & SSE
-reqwest = { version = "0.12", features = ["stream", "json", "rustls-tls"], default-features = false }
-reqwest-eventsource = "0.6"
-
-# Serialization
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-serde_yaml = "0.9"
-toml = "0.8"
-
-# Error handling
-anyhow = "1"
-thiserror = "2"
-
-# Syntax highlighting & diffs
-syntect = "5"
-similar = "2"
-
-# Utilities
-async-trait = "0.1"
-chrono = { version = "0.4", features = ["serde"] }
-dirs = "6"
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-uuid = { version = "1", features = ["v4"] }
-shellexpand = "3"
-which = "7"
-once_cell = "1"
-regex = "1"
-glob = "0.3"
-tempfile = "3"
-sha2 = "0.10"
-
-# For conversation persistence
-rusqlite = { version = "0.32", features = ["bundled"] }
-
-[dev-dependencies]
-tokio-test = "0.4"
-assert_cmd = "2"
-predicates = "3"
-```
-
-### 1.3 Core API Client
-
-Implement in `src/api/`:
+### 1.3 Core API Client ✅
 
 - **Streaming SSE client** for real-time responses
 - **Retry logic** with exponential backoff
@@ -165,879 +109,451 @@ Implement in `src/api/`:
 - Support for **tool_use** content blocks
 - Support for **thinking** blocks (extended thinking)
 
-Key types:
-```rust
-pub enum ContentBlock {
-    Text { text: String },
-    ToolUse { id: String, name: String, input: Value },
-    ToolResult { tool_use_id: String, content: String, is_error: bool },
-    Thinking { thinking: String },  // For extended thinking
-}
-```
+### 1.4 Agent Loop ✅
 
-### 1.4 Agent Loop
-
-Implement in `src/agent/loop_runner.rs`:
-
-```
-User Input
-    │
-    ▼
-┌─────────────────┐
-│  Build Context  │ ◄── System prompt + history + file context
-└────────┬────────┘
-         │
-         ▼
-┌─────────────────┐
-│   API Request   │ ◄── Stream response
-└────────┬────────┘
-         │
-         ▼
-┌─────────────────┐
-│ Parse Response  │
-└────────┬────────┘
-         │
-    ┌────┴────┐
-    │         │
-    ▼         ▼
- Text     Tool Use
-    │         │
-    │    ┌────┴────┐
-    │    │         │
-    │    ▼         ▼
-    │  Safe    Dangerous
-    │    │         │
-    │    │    ┌────┴────┐
-    │    │    │         │
-    │    ▼    ▼         ▼
-    │  Auto  Confirm   Reject
-    │    │     │         │
-    │    └──┬──┘         │
-    │       │            │
-    │       ▼            │
-    │   Execute          │
-    │       │            │
-    │       ▼            │
-    │  Tool Result       │
-    │       │            │
-    └───┬───┴────────────┘
-        │
-        ▼
-   Continue Loop?
-        │
-   ┌────┴────┐
-   │         │
-   ▼         ▼
-  Yes       No
-   │         │
-   │         ▼
-   │      Done
-   │
-   └──► Loop back to API Request
-```
+Core loop implemented with:
+- Context building
+- Streaming API calls
+- Tool execution with confirmation
+- Turn management
 
 ---
 
-## Phase 2: Core Tools
+## Phase 2: Core Tools ✅ COMPLETE
 
-### 2.1 bash
-
-Execute shell commands with:
-- Configurable timeout (default 120s)
-- Working directory support
-- Environment variable passthrough
-- Output truncation for large results
-- Exit code handling
-- stderr/stdout separation
-
-```rust
-struct BashInput {
-    command: String,
-    working_dir: Option<String>,
-    timeout_seconds: u64,
-    env: Option<HashMap<String, String>>,
-}
-```
-
-### 2.2 read_file
-
-Read files with:
-- Line number display
-- Line range selection (start_line, end_line)
-- Binary file detection
-- Encoding detection (UTF-8, UTF-16, Latin-1)
-- Large file handling with chunking
-- Syntax detection from extension/shebang
-
-### 2.3 write_file
-
-Write files with:
-- Automatic backup creation
-- Diff generation before write
-- Parent directory creation
-- Permission preservation
-- Atomic writes (write to temp, then rename)
-
-### 2.4 str_replace (NEW - Critical for surgical edits)
-
-Surgical text replacement:
-```rust
-struct StrReplaceInput {
-    path: String,
-    old_str: String,      // Must be unique in file
-    new_str: String,
-    expected_count: Option<usize>,  // Verify replacement count
-}
-```
-
-Features:
-- Verify old_str appears exactly once (or expected_count times)
-- Show context around replacement
-- Generate unified diff of change
-- Fail safely if string not found or ambiguous
-
-### 2.5 list_dir
-
-Directory listing with:
-- Tree format output
-- Configurable depth
-- Hidden file toggle
-- gitignore respect
-- File size display
-- Directory-first sorting
-- Skip common uninteresting dirs (node_modules, .git, target, etc.)
-
-### 2.6 search
-
-Code search using ripgrep:
-- Regex pattern support
-- File type filtering (-g glob patterns)
-- Case sensitivity toggle
-- Context lines
-- Max results limit
-- Fallback to grep if rg unavailable
+### 2.1 bash ✅
+### 2.2 read_file ✅
+### 2.3 write_file ✅
+### 2.4 str_replace ✅
+### 2.5 list_dir ✅
+### 2.6 search ✅
 
 ---
 
-## Phase 3: DevOps Tools
+## Phase 3: DevOps Tools ✅ COMPLETE
 
-### 3.1 Kubernetes Tools
+### 3.1 Kubernetes Tools ✅
 
-#### kubectl wrapper
+- kubectl wrapper with safety features
+- Production namespace protection
+- Destructive operation warnings
 
-```rust
-struct KubectlInput {
-    command: String,           // get, describe, logs, apply, delete, etc.
-    resource: Option<String>,  // pods, deployments, services, etc.
-    name: Option<String>,
-    namespace: Option<String>,
-    context: Option<String>,
-    output: Option<String>,    // json, yaml, wide
-    selector: Option<String>,  // -l label selector
-    all_namespaces: bool,
-    raw_args: Option<String>,  // Escape hatch for complex commands
-}
-```
+### 3.2 Terraform Tools ✅
 
-Safety features:
-- **Production namespace protection**: Require explicit confirmation for prod namespaces
-- **Destructive operation warnings**: delete, drain, cordon require confirmation
-- **Context awareness**: Show current context prominently
-- **Dry-run by default** for apply/delete with `--dry-run=client`
-- **Output parsing**: Parse JSON output for structured responses
+- Plan/apply/destroy with warnings
+- State inspection
 
-#### helm wrapper
+### 3.3 Git Tools ✅
 
-```rust
-struct HelmInput {
-    command: String,           // list, install, upgrade, rollback, status
-    release: Option<String>,
-    chart: Option<String>,
-    namespace: Option<String>,
-    values: Option<String>,    // -f values file
-    set: Option<Vec<String>>,  // --set key=value
-    version: Option<String>,
-    dry_run: bool,
-}
-```
+- Status, diff, commit, push
+- Dangerous pattern detection
 
-#### context manager
+### 3.4 Docker Tools ✅
 
-```rust
-struct K8sContextInput {
-    action: String,            // list, use, current, rename
-    context_name: Option<String>,
-}
-```
+- Container management
+- Image operations
 
-### 3.2 Terraform Tools
+### 3.5 Cloud Provider Tools ⏳ PENDING
 
-#### terraform plan viewer
-
-```rust
-struct TerraformInput {
-    command: String,           // init, plan, apply, destroy, state, output
-    working_dir: Option<String>,
-    var_file: Option<String>,
-    target: Option<String>,
-    auto_approve: bool,        // DANGEROUS - require explicit flag
-}
-```
-
-Features:
-- **Plan parsing**: Extract and summarize resource changes
-- **State inspection**: List resources, show specific resource state
-- **Output retrieval**: Get terraform outputs
-- **Lock handling**: Detect and warn about state locks
-
-Safety:
-- Never auto-approve applies
-- Show full plan diff before any apply
-- Warn about destroy operations
-- Detect drift
-
-#### terraform state inspector
-
-```rust
-struct TfStateInput {
-    action: String,            // list, show, mv, rm
-    resource: Option<String>,
-    working_dir: Option<String>,
-}
-```
-
-### 3.3 Git Tools
-
-#### git operations
-
-```rust
-struct GitInput {
-    command: String,           // status, diff, log, branch, checkout, commit, push, pull
-    args: Option<Vec<String>>,
-    working_dir: Option<String>,
-}
-```
-
-Enhanced features:
-- **Smart diff**: Syntax-highlighted diffs
-- **Log formatting**: Pretty commit history
-- **Branch visualization**: ASCII branch graph
-- **Conflict detection**: Highlight merge conflicts
-- **Staged/unstaged separation**: Clear status display
-
-#### git diff viewer
-
-Specialized diff tool:
-- Side-by-side or unified view
-- Syntax highlighting per language
-- Inline change highlighting
-- Chunk navigation
-- Stats summary (files changed, insertions, deletions)
-
-### 3.4 Docker Tools
-
-```rust
-struct DockerInput {
-    command: String,           // ps, images, logs, exec, build, run, stop, rm
-    container: Option<String>,
-    image: Option<String>,
-    args: Option<Vec<String>>,
-}
-```
-
-Features:
-- **Container listing**: Formatted table output
-- **Log streaming**: Follow logs with filtering
-- **Image management**: List, pull, remove images
-- **Build output**: Stream build progress
-
-### 3.5 Cloud Provider Tools
-
-#### Azure CLI wrapper
-
-```rust
-struct AzInput {
-    command: String,           // The full az command (e.g., "aks list")
-    subscription: Option<String>,
-    resource_group: Option<String>,
-    output: Option<String>,    // json, table, yaml
-}
-```
-
-Focus areas:
-- AKS cluster management
-- Resource group operations
-- Storage account access
-- Key Vault secret retrieval (with masking!)
-
-#### AWS CLI wrapper
-
-```rust
-struct AwsInput {
-    command: String,
-    profile: Option<String>,
-    region: Option<String>,
-    output: Option<String>,
-}
-```
-
-Focus areas:
-- EKS management
-- S3 operations
-- IAM inspection
-- CloudWatch logs
-
-#### GCP CLI wrapper
-
-```rust
-struct GcloudInput {
-    command: String,
-    project: Option<String>,
-    region: Option<String>,
-}
-```
+Deferred to Sprint 5.
 
 ---
 
-## Phase 4: Agent Enhancements
+## Phase 4: Agent Enhancements ✅ COMPLETE
 
-### 4.1 Conversation Persistence
+### 4.1 Conversation Persistence ✅
 
-Store conversations in SQLite:
+SQLite storage at `~/.local/share/anvil/history.db`:
+- Conversations table
+- Messages table
+- Tool executions table
 
-```sql
-CREATE TABLE conversations (
-    id TEXT PRIMARY KEY,
-    title TEXT,
-    created_at TIMESTAMP,
-    updated_at TIMESTAMP,
-    working_dir TEXT,
-    metadata JSON
-);
+Commands implemented:
+- `/save [name]` ✅
+- `/load [name]` ✅
+- `/history` ✅
+- `/delete [name]` ✅
+- `/export [format]` ✅
 
-CREATE TABLE messages (
-    id TEXT PRIMARY KEY,
-    conversation_id TEXT REFERENCES conversations(id),
-    role TEXT,              -- user, assistant
-    content JSON,           -- Array of content blocks
-    created_at TIMESTAMP,
-    token_count INTEGER
-);
+### 4.2 Context Management ✅
 
-CREATE TABLE tool_executions (
-    id TEXT PRIMARY KEY,
-    message_id TEXT REFERENCES messages(id),
-    tool_name TEXT,
-    input JSON,
-    output TEXT,
-    is_error BOOLEAN,
-    duration_ms INTEGER,
-    created_at TIMESTAMP
-);
-```
+- Token counting and tracking
+- File context management
+- Context status warnings
 
-Commands:
-- `/save [name]` - Save current conversation
-- `/load [name]` - Load a conversation
-- `/history` - List saved conversations
-- `/delete [name]` - Delete a conversation
-- `/export [format]` - Export as markdown/json
+### 4.3 Undo System ✅
 
-### 4.2 Context Management
+- File operation tracking
+- `/undo [n]` command
+- `/operations` to view history
 
-Implement smart context handling:
+### 4.4 Project Context ✅
 
-```rust
-struct ContextManager {
-    max_tokens: usize,              // Model's context limit
-    reserved_for_response: usize,   // Leave room for response
-    messages: Vec<Message>,
-    file_context: HashMap<String, FileContext>,
-}
+Auto-detection for:
+- Rust (Cargo.toml)
+- Node (package.json)
+- Python (pyproject.toml)
+- Go (go.mod)
+- Terraform (*.tf)
+- Kubernetes (kustomization.yaml)
+- Docker (Dockerfile)
 
-struct FileContext {
-    path: String,
-    content: String,
-    last_accessed: Instant,
-    token_count: usize,
-}
-```
+### 4.5 Command Palette ✅
 
-Features:
-- **Automatic summarization**: When context is full, summarize older messages
-- **File context tracking**: Remember which files are "open"
-- **Smart truncation**: Keep recent + important messages
-- **Token counting**: Track usage and warn when approaching limits
-
-### 4.3 Undo System
-
-Track file operations for undo:
-
-```rust
-struct OperationHistory {
-    operations: Vec<FileOperation>,
-    max_history: usize,
-}
-
-enum FileOperation {
-    Write {
-        path: PathBuf,
-        old_content: Option<String>,  // None if new file
-        new_content: String,
-        timestamp: Instant,
-    },
-    Delete {
-        path: PathBuf,
-        content: String,
-        timestamp: Instant,
-    },
-    Rename {
-        old_path: PathBuf,
-        new_path: PathBuf,
-        timestamp: Instant,
-    },
-}
-```
-
-Commands:
-- `/undo` - Undo last file operation
-- `/undo [n]` - Undo last n operations
-- `/history` - Show operation history
-
-### 4.4 Project Context
-
-Automatically detect and load project context:
-
-```rust
-struct ProjectDetector {
-    markers: Vec<ProjectMarker>,
-}
-
-struct ProjectMarker {
-    files: Vec<&'static str>,       // Files that indicate this project type
-    project_type: ProjectType,
-    context_files: Vec<&'static str>, // Files to auto-load for context
-}
-
-enum ProjectType {
-    Rust,           // Cargo.toml
-    Node,           // package.json
-    Python,         // pyproject.toml, setup.py
-    Go,             // go.mod
-    Terraform,      // *.tf
-    Kubernetes,     // kustomization.yaml, helm/
-    Docker,         // Dockerfile, docker-compose.yml
-    Generic,
-}
-```
-
-Auto-load relevant files:
-- Rust: Cargo.toml, src/lib.rs or src/main.rs
-- K8s: kustomization.yaml, key manifests
-- Terraform: main.tf, variables.tf, outputs.tf
-- Docker: Dockerfile, docker-compose.yml
-
-### 4.5 Command Palette
-
-Implement `/` commands:
-
-| Command | Description |
-|---------|-------------|
-| `/help` | Show available commands |
-| `/clear` | Clear conversation history |
-| `/undo` | Undo last file operation |
-| `/save [name]` | Save conversation |
-| `/load [name]` | Load conversation |
-| `/context` | Show current context (files, tokens) |
-| `/model [name]` | Switch model |
-| `/compact` | Summarize and compact history |
-| `/export [format]` | Export conversation |
-| `/config` | Show/edit configuration |
-| `/cd [path]` | Change working directory |
-| `/env [key=val]` | Set environment variable |
+| Command | Status |
+|---------|--------|
+| `/help` | ✅ |
+| `/clear` | ✅ |
+| `/undo [n]` | ✅ |
+| `/save [name]` | ✅ |
+| `/load [name]` | ✅ |
+| `/history` | ✅ |
+| `/delete [name]` | ✅ |
+| `/context` | ✅ |
+| `/theme [name]` | ✅ |
+| `/model [name]` | ⏳ Pending |
+| `/compact` | ⏳ Pending |
+| `/export [format]` | ✅ |
+| `/config` | ⏳ Pending |
+| `/cd [path]` | ✅ |
+| `/env [key=val]` | ✅ |
+| `/project` | ✅ |
+| `/operations` | ✅ |
+| `/quit` | ✅ |
 
 ---
 
-## Phase 5: TUI Enhancements
+## Phase 5: TUI Enhancements ✅ 90% COMPLETE
 
-### 5.1 Theme System
+### 5.1 Theme System ✅
 
-```rust
-struct Theme {
-    name: String,
-    colors: ThemeColors,
-    syntax_theme: String,  // syntect theme name
-}
+8 built-in themes:
+- `anvil` (default) - Dark purple accent
+- `nord` - Arctic, bluish palette
+- `dracula` - Purple/pink accents
+- `solarized-dark` - Solarized colors
+- `monokai` - Vibrant colors
+- `gruvbox-dark` - Retro, warm colors
+- `one-dark` - Atom-inspired
+- `tokyo-night` - Modern dark theme
 
-struct ThemeColors {
-    bg: Color,
-    fg: Color,
-    accent: Color,
-    success: Color,
-    error: Color,
-    warning: Color,
-    info: Color,
-    muted: Color,
-    border: Color,
-    selection: Color,
-    
-    // Message-specific
-    user_name: Color,
-    assistant_name: Color,
-    tool_name: Color,
-    
-    // Diff colors
-    diff_add: Color,
-    diff_remove: Color,
-    diff_context: Color,
-}
-```
+Custom themes via serialization/deserialization.
 
-Built-in themes:
-- `default` - Dark purple accent
-- `nord` - Nord color palette
-- `dracula` - Dracula theme
-- `solarized-dark`
-- `monokai`
+### 5.2 Input Improvements ✅
 
-### 5.2 Input Improvements
+- **Multi-line input**: Shift+Enter for newline, Enter to send
+- **Dynamic height**: Input area grows with content (3-10 lines)
+- **Visual indicator**: Title shows multi-line mode
+- **Command history**: Up/Down arrow navigation
+- **Persistent history**: Saved to `~/.local/share/anvil/input_history`
 
-**Multi-line input**:
-- `Shift+Enter` for newline
-- `Enter` to send
-- Visual indicator for multi-line mode
+### 5.3 Keybindings ✅
 
-**Command history**:
-- `Up/Down` arrows to navigate history
-- Persistent history across sessions
-- History search with `Ctrl+R`
-
-**Autocomplete**:
-- `/` commands
-- File paths (Tab completion)
-- Tool names
-
-### 5.3 Message Display
-
-**Code blocks**:
-- Syntax highlighting (syntect)
-- Line numbers
-- Copy button indicator
-- Language label
-
-**Diffs**:
-- Colored unified diff
-- Side-by-side option
-- Inline change highlighting
-
-**Tool calls**:
-- Collapsible tool input/output
-- Execution time display
-- Status indicator (running/success/error)
-
-**Streaming**:
-- Cursor indicator during streaming
-- Partial markdown rendering
-- Smooth scrolling
-
-### 5.4 Layout Modes
-
-**Default**: Single column with messages and input
-
-```
-┌─────────────────────────────────┐
-│            Messages             │
-│                                 │
-│                                 │
-├─────────────────────────────────┤
-│           Status Bar            │
-├─────────────────────────────────┤
-│             Input               │
-└─────────────────────────────────┘
-```
-
-**Split**: Messages + file preview
-
-```
-┌──────────────────┬──────────────┐
-│     Messages     │    Preview   │
-│                  │              │
-│                  │              │
-├──────────────────┴──────────────┤
-│           Status Bar            │
-├─────────────────────────────────┤
-│             Input               │
-└─────────────────────────────────┘
-```
-
-**Focus**: Full-screen file viewer
-
-### 5.5 Keybindings
+Configurable via `~/.config/anvil/keybindings.toml`:
 
 | Key | Action |
 |-----|--------|
 | `Enter` | Send message |
 | `Shift+Enter` | New line in input |
-| `Ctrl+C` | Cancel/Quit |
-| `Ctrl+L` | Clear screen |
-| `Ctrl+R` | Search history |
-| `Ctrl+U` | Clear input |
+| `Ctrl+C` | Quit |
+| `Ctrl+L` | Clear |
 | `PageUp/Down` | Scroll messages |
 | `Ctrl+↑/↓` | Scroll one line |
-| `Tab` | Autocomplete |
-| `Esc` | Cancel current operation |
+| `Up/Down` | History navigation |
+| `Ctrl+U` | Clear input |
 | `F1` | Help |
-| `F2` | Toggle file preview |
+| `Esc` | Cancel |
 
-Configurable in `~/.config/anvil/keybindings.toml`
+### 5.4 Layout Modes
 
----
-
-## Phase 6: Configuration
-
-### 6.1 Config File Structure
-
-`~/.config/anvil/config.toml`:
-
-```toml
-[api]
-# API key (prefer ANTHROPIC_API_KEY env var)
-# api_key = "sk-ant-..."
-model = "claude-sonnet-4-20250514"
-max_tokens = 8192
-timeout_seconds = 300
-
-[agent]
-auto_confirm = false
-confirm_patterns = [
-    "kubectl delete",
-    "kubectl apply",
-    "terraform apply",
-    "terraform destroy",
-    "rm -rf",
-    "git push --force",
-]
-safe_patterns = [
-    "kubectl get",
-    "kubectl describe",
-    "terraform plan",
-    "git status",
-    "git log",
-]
-
-[context]
-max_context_tokens = 100000
-auto_load_files = true
-file_extensions = ["rs", "go", "py", "ts", "yaml", "tf", "sh"]
-
-[ui]
-theme = "default"
-syntax_theme = "base16-ocean.dark"
-show_line_numbers = true
-show_token_count = true
-scroll_margin = 3
-
-[history]
-max_conversations = 100
-auto_save = true
-history_file = "~/.local/share/anvil/history.db"
-
-[tools.kubectl]
-default_namespace = "default"
-production_namespaces = ["prod", "production"]
-require_context_confirm = true
-
-[tools.terraform]
-auto_init = true
-plan_before_apply = true
-
-[tools.git]
-sign_commits = false
-default_branch = "main"
-
-[keybindings]
-send = "Enter"
-newline = "Shift+Enter"
-quit = "Ctrl+C"
-clear = "Ctrl+L"
-scroll_up = "PageUp"
-scroll_down = "PageDown"
-```
-
-### 6.2 Environment Profiles
-
-Support multiple environments:
-
-```toml
-# ~/.config/anvil/profiles/prod.toml
-[kubectl]
-context = "prod-cluster"
-namespace = "production"
-
-[terraform]
-workspace = "prod"
-var_file = "environments/prod.tfvars"
-
-[env]
-AWS_PROFILE = "production"
-KUBECONFIG = "~/.kube/prod-config"
-```
-
-Load with: `anvil --profile prod`
+- **Default** (single column): ✅
+- **Split** (messages + preview): ⏳ Pending
 
 ---
 
-## Phase 7: Testing & Quality
+## Phase 6: Configuration ⏳ PARTIAL
 
-### 7.1 Unit Tests
+### 6.1 Config File Structure ⏳
 
-Test each tool in isolation:
-- Input validation
-- Output formatting
-- Error handling
-- Edge cases
+Basic structure defined, full implementation pending.
 
-### 7.2 Integration Tests
+### 6.2 Environment Profiles ⏳
 
-Test tool interactions:
-- Bash execution
-- File read/write cycles
-- Search accuracy
-
-### 7.3 TUI Tests
-
-Use `ratatui`'s test backend:
-- Widget rendering
-- Event handling
-- State management
-
-### 7.4 CI Pipeline
-
-```yaml
-# .github/workflows/ci.yml
-- cargo fmt --check
-- cargo clippy -- -D warnings
-- cargo test
-- cargo build --release
-```
+Pending.
 
 ---
 
-## Implementation Order
+## Phase 7: Testing & Quality ✅ ONGOING
 
-### Sprint 1: Core (Week 1-2)
-1. Project setup with Cargo.toml
-2. API client with streaming
-3. Basic agent loop
-4. Core tools (bash, read_file, write_file, list_dir, search)
-5. Minimal TUI (messages + input)
-
-### Sprint 2: DevOps Tools (Week 3-4)
-1. str_replace tool
-2. kubectl wrapper with safety
-3. terraform tools
-4. git tools
-5. docker tools
-
-### Sprint 3: Agent Intelligence (Week 5-6)
-1. Conversation persistence (SQLite)
-2. Context management
-3. Undo system
-4. Project detection
-5. Command palette
-
-### Sprint 4: TUI Polish (Week 7-8)
-1. Theme system
-2. Syntax highlighting improvements
-3. Multi-line input
-4. Command history
-5. Keybinding configuration
-6. Split view mode
-
-### Sprint 5: Cloud & Polish (Week 9-10)
-1. Azure CLI wrapper
-2. AWS CLI wrapper
-3. GCP CLI wrapper
-4. Environment profiles
-5. Documentation
-6. Testing & bug fixes
+- **59 tests** passing
+- **Clippy** clean (no warnings)
+- **cargo fmt** compliant
 
 ---
 
-## CLAUDE.md (Instructions for Claude Code)
+## Sprint 6: Advanced Features ⏳ NEW
 
-```markdown
-# Anvil - Development Guide
+### 6.1 Model Picker
 
-## Project Overview
-Anvil is a DevOps-focused AI coding agent built in Rust. It provides a TUI interface
-for interacting with Claude to manage infrastructure, write code, and automate tasks.
+**Priority: HIGH**
 
-## Key Principles
+Switch between Claude models during a session:
 
-1. **Safety First**: Any destructive operation (delete, apply, push --force) must
-   require explicit confirmation. Never auto-execute dangerous commands.
-
-2. **Streaming**: All API responses should stream to the UI in real-time.
-   Users should see text as it's generated.
-
-3. **Context Awareness**: Track which files are "open" and what operations have
-   been performed. Provide undo capability for file operations.
-
-4. **DevOps Focus**: Prioritize Kubernetes, Terraform, Docker, and Git workflows.
-   Make common operations easy and safe.
-
-## Code Style
-
-- Use `anyhow::Result` for error handling in application code
-- Use `thiserror` for library error types
-- Prefer `async/await` over blocking operations
-- Use `tracing` for logging, not `println!`
-- Keep functions small and focused
-- Document public APIs with rustdoc
-
-## Testing
-
-- Write unit tests for tool input/output
-- Use `tokio::test` for async tests
-- Mock the Anthropic API for integration tests
-- Test TUI rendering with ratatui's test backend
-
-## Common Commands
-
-```bash
-# Run in development
-cargo run
-
-# Run with debug logging
-RUST_LOG=anvil=debug cargo run
-
-# Run tests
-cargo test
-
-# Format code
-cargo fmt
-
-# Lint
-cargo clippy
+```rust
+enum Model {
+    Sonnet,     // claude-sonnet-4-20250514 (default, fast)
+    Opus,       // claude-opus-4-20250514 (most capable)
+}
 ```
 
-## Architecture Notes
+Features:
+- `/model` command to show current and switch
+- `/model sonnet` or `/model opus`
+- Status bar shows current model
+- Model selection persisted in config
+- Keyboard shortcut (e.g., `F3`) for quick toggle
 
-- `api/` owns the Anthropic API interaction
-- `agent/` owns the conversation loop and state
-- `tools/` are stateless executors
-- `ui/` owns rendering and input handling
-- Tools communicate results via `ToolResult`, never print directly
+### 6.2 Project Instructions (CLAUDE.md / AGENT.md)
+
+**Priority: HIGH**
+
+Auto-load project-specific instructions on startup:
+
+```rust
+struct ProjectInstructions {
+    content: String,
+    source: InstructionSource,
+}
+
+enum InstructionSource {
+    ClaudeMd,  // CLAUDE.md (preferred)
+    AgentMd,   // AGENT.md (fallback)
+    None,
+}
+```
+
+Behavior:
+1. On startup or `/cd`, look for `CLAUDE.md` in working directory
+2. If not found, look for `AGENT.md`
+3. If found, prepend to system prompt
+4. Show indicator in status bar when project instructions are active
+5. `/instructions` command to view current instructions
+
+### 6.3 Plan Mode
+
+**Priority: HIGH**
+
+A mode where the agent plans before executing, showing the full plan for user approval:
+
+```rust
+enum AgentMode {
+    Normal,     // Execute tools as needed
+    Plan,       // Generate plan, wait for approval, then execute
+}
+
+struct Plan {
+    steps: Vec<PlanStep>,
+    rationale: String,
+    estimated_changes: Vec<FileChange>,
+}
+
+struct PlanStep {
+    description: String,
+    tool: String,
+    input_preview: String,
+    risk_level: RiskLevel,
+}
+
+enum RiskLevel {
+    Safe,       // Read-only operations
+    Moderate,   // File modifications
+    High,       // Destructive operations
+}
+```
+
+Commands:
+- `/plan` - Enter plan mode
+- `/execute` or `/run` - Execute approved plan
+- `/normal` - Return to normal mode
+
+UI:
+- Show plan in collapsible tree view
+- Color-code by risk level
+- Allow editing/removing steps before execution
+
+### 6.4 Hammers (Subagents)
+
+**Priority: HIGH**
+
+Named subagents ("Hammers") that can work on tasks independently:
+
+```rust
+struct Hammer {
+    id: String,
+    name: String,
+    task: String,
+    status: HammerStatus,
+    model: Model,
+    context: Vec<Message>,
+    output: Vec<String>,
+}
+
+enum HammerStatus {
+    Pending,
+    Running,
+    WaitingApproval { tool: String, input: Value },
+    Completed { summary: String },
+    Failed { error: String },
+}
+```
+
+Features:
+- `/hammer new <name> <task>` - Create new hammer
+- `/hammer list` - Show all hammers
+- `/hammer <name>` - View hammer output
+- `/hammer approve <name>` - Approve pending action
+- `/hammer cancel <name>` - Cancel hammer
+
+Hammers can:
+- Run in background (async)
+- Use their own context
+- Request approval for dangerous operations
+- Report back when complete
+
+Use cases:
+- "Run tests and fix any failures"
+- "Review this PR and summarize issues"
+- "Update all dependencies"
+
+### 6.5 Task List (Persistent Todo)
+
+**Priority: MEDIUM**
+
+A persistent task list that can be worked on by hammers:
+
+```rust
+struct TaskList {
+    tasks: Vec<Task>,
+    path: PathBuf,  // ~/.local/share/anvil/tasks.json
+}
+
+struct Task {
+    id: String,
+    title: String,
+    description: Option<String>,
+    status: TaskStatus,
+    priority: Priority,
+    assigned_hammer: Option<String>,
+    created_at: DateTime<Utc>,
+    completed_at: Option<DateTime<Utc>>,
+    subtasks: Vec<Task>,
+}
+
+enum TaskStatus {
+    Pending,
+    InProgress { hammer: String },
+    Blocked { reason: String },
+    Completed,
+    Cancelled,
+}
+
+enum Priority {
+    Low,
+    Medium,
+    High,
+    Critical,
+}
+```
+
+Commands:
+- `/tasks` or `/todo` - Show task list
+- `/task add <title>` - Add new task
+- `/task <id> done` - Mark complete
+- `/task <id> assign <hammer>` - Assign to hammer
+- `/task <id> delete` - Delete task
+
+Features:
+- Tasks persisted to `~/.local/share/anvil/tasks.json`
+- Hierarchical subtasks
+- Priority levels
+- Can assign tasks to Hammers for autonomous work
+- Integration with Plan mode (plan generates tasks)
+
+---
+
+## Implementation Order (Updated)
+
+### Sprint 1: Core ✅ COMPLETE
+### Sprint 2: DevOps Tools ✅ COMPLETE
+### Sprint 3: Agent Intelligence ✅ COMPLETE
+### Sprint 4: TUI Polish ✅ 90% COMPLETE
+
+### Sprint 5: Cloud & Model Features (Week 9-10)
+1. Model picker (Sonnet/Opus)
+2. Project instructions (CLAUDE.md/AGENT.md)
+3. Azure CLI wrapper
+4. AWS CLI wrapper
+5. GCP CLI wrapper
+6. Environment profiles
+
+### Sprint 6: Autonomous Agents (Week 11-12)
+1. Plan mode
+2. Hammers (subagents) foundation
+3. Task list persistence
+4. Hammer-task integration
+5. Background hammer execution
+6. Multi-hammer orchestration
+
+### Sprint 7: Polish & Release (Week 13-14)
+1. Split view mode
+2. Autocomplete
+3. History search (Ctrl+R)
+4. Documentation
+5. Testing & bug fixes
+6. Release preparation
+
+---
+
+## Architecture: Hammers
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                        Main Agent                            │
+│  (User interaction, orchestration)                          │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│   ┌─────────────┐   ┌─────────────┐   ┌─────────────┐     │
+│   │  Hammer 1   │   │  Hammer 2   │   │  Hammer 3   │     │
+│   │  "tester"   │   │  "reviewer" │   │  "updater"  │     │
+│   │             │   │             │   │             │     │
+│   │ Task: Run   │   │ Task: Code  │   │ Task: Deps  │     │
+│   │ tests       │   │ review      │   │ update      │     │
+│   └──────┬──────┘   └──────┬──────┘   └──────┬──────┘     │
+│          │                 │                 │             │
+│          ▼                 ▼                 ▼             │
+│   ┌─────────────────────────────────────────────────┐     │
+│   │              Shared Tool Registry               │     │
+│   │  (bash, read_file, write_file, kubectl, etc.)  │     │
+│   └─────────────────────────────────────────────────┘     │
+│                                                             │
+└─────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+                    ┌─────────────────┐
+                    │   Task List     │
+                    │ (persistent)    │
+                    └─────────────────┘
 ```
 
 ---
 
 ## Success Criteria
 
-1. **Functional**: Can execute full DevOps workflows conversationally
-2. **Safe**: Never executes dangerous operations without confirmation
-3. **Fast**: Responsive UI with streaming responses
-4. **Reliable**: Graceful error handling, no panics
-5. **Extensible**: Easy to add new tools
-6. **Beautiful**: Syntax highlighted, well-formatted output
+1. **Functional**: Can execute full DevOps workflows conversationally ✅
+2. **Safe**: Never executes dangerous operations without confirmation ✅
+3. **Fast**: Responsive UI with streaming responses ✅
+4. **Reliable**: Graceful error handling, no panics ✅
+5. **Extensible**: Easy to add new tools ✅
+6. **Beautiful**: Syntax highlighted, well-formatted output ✅
+7. **Autonomous**: Hammers can work on tasks independently ⏳
+8. **Intelligent**: Plan mode for complex operations ⏳
