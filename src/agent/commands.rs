@@ -36,6 +36,8 @@ pub enum Command {
     Plan { action: PlanAction },
     /// Execute an approved plan
     Execute,
+    /// Hammer (subagent) commands
+    Hammer { action: HammerAction },
     /// Summarize and compact history
     Compact,
     /// Export conversation
@@ -66,6 +68,29 @@ pub enum PlanAction {
     /// Cancel current plan
     Cancel,
     /// Show plan mode help
+    Help,
+}
+
+/// Actions for the /hammer command
+#[derive(Debug, Clone)]
+pub enum HammerAction {
+    /// List all hammers
+    List,
+    /// Create a new hammer
+    New { name: String, task: String },
+    /// View a specific hammer's output
+    View { name: String },
+    /// Approve a pending tool execution
+    Approve { name: String },
+    /// Cancel a hammer
+    Cancel { name: String },
+    /// Pause a running hammer
+    Pause { name: String },
+    /// Resume a paused hammer
+    Resume { name: String },
+    /// Remove a completed/failed hammer
+    Remove { name: String },
+    /// Show hammer help
     Help,
 }
 
@@ -184,6 +209,67 @@ impl CommandPalette {
 
             "execute" | "exec" | "run" => Ok(Command::Execute),
 
+            "hammer" | "ham" => {
+                let parts: Vec<&str> = args.splitn(2, ' ').collect();
+                let subcommand = parts.first().map(|s| s.to_lowercase()).unwrap_or_default();
+                let subargs = parts.get(1).map(|s| s.trim()).unwrap_or("");
+
+                let action = match subcommand.as_str() {
+                    "" | "list" | "ls" => HammerAction::List,
+                    "new" | "create" => {
+                        // Parse: /hammer new <name> <task>
+                        let task_parts: Vec<&str> = subargs.splitn(2, ' ').collect();
+                        if task_parts.len() < 2 || task_parts[0].is_empty() || task_parts[1].is_empty() {
+                            bail!("Usage: /hammer new <name> <task>");
+                        }
+                        HammerAction::New {
+                            name: task_parts[0].to_string(),
+                            task: task_parts[1].to_string(),
+                        }
+                    }
+                    "view" | "show" | "output" => {
+                        if subargs.is_empty() {
+                            bail!("Usage: /hammer view <name>");
+                        }
+                        HammerAction::View { name: subargs.to_string() }
+                    }
+                    "approve" | "yes" | "y" => {
+                        if subargs.is_empty() {
+                            bail!("Usage: /hammer approve <name>");
+                        }
+                        HammerAction::Approve { name: subargs.to_string() }
+                    }
+                    "cancel" | "stop" => {
+                        if subargs.is_empty() {
+                            bail!("Usage: /hammer cancel <name>");
+                        }
+                        HammerAction::Cancel { name: subargs.to_string() }
+                    }
+                    "pause" => {
+                        if subargs.is_empty() {
+                            bail!("Usage: /hammer pause <name>");
+                        }
+                        HammerAction::Pause { name: subargs.to_string() }
+                    }
+                    "resume" => {
+                        if subargs.is_empty() {
+                            bail!("Usage: /hammer resume <name>");
+                        }
+                        HammerAction::Resume { name: subargs.to_string() }
+                    }
+                    "remove" | "rm" | "delete" => {
+                        if subargs.is_empty() {
+                            bail!("Usage: /hammer remove <name>");
+                        }
+                        HammerAction::Remove { name: subargs.to_string() }
+                    }
+                    "help" | "?" => HammerAction::Help,
+                    // If not a subcommand, treat as viewing a hammer
+                    name => HammerAction::View { name: name.to_string() },
+                };
+                Ok(Command::Hammer { action })
+            }
+
             "compact" => Ok(Command::Compact),
 
             "export" | "exp" => {
@@ -264,6 +350,16 @@ Plan Mode
   /plan cancel           Cancel current plan
   /execute, /exec        Execute an approved plan
 
+Hammers (Subagents)
+  /hammer                List all hammers
+  /hammer new <n> <task> Create new hammer with name and task
+  /hammer <name>         View hammer output
+  /hammer approve <name> Approve pending tool execution
+  /hammer cancel <name>  Cancel a running hammer
+  /hammer pause <name>   Pause a hammer
+  /hammer resume <name>  Resume a paused hammer
+  /hammer remove <name>  Remove a completed hammer
+
 File Operations
   /undo [n]              Undo last n file operations (default: 1)
   /operations, /ops      Show file operation history
@@ -281,6 +377,8 @@ Examples:
   /theme dracula            Switch to dracula theme
   /model opus               Switch to Opus model
   /plan                     Enable plan mode before complex task
+  /hammer new fixer "Fix all test failures"  Create hammer
+  /hammer fixer             View hammer output
 "#
     }
 
@@ -300,6 +398,7 @@ Examples:
             "/instructions",
             "/plan",
             "/execute",
+            "/hammer",
             "/compact",
             "/export",
             "/config",

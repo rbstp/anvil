@@ -22,7 +22,7 @@ use super::input_history::InputHistory;
 use super::render::{self, MessageBlock};
 use super::themes::{SimpleTheme, Theme};
 use crate::agent::{
-    Agent, AgentEvent, Command, CommandPalette, ContextStatus, ExportFormat, PlanAction,
+    Agent, AgentEvent, Command, CommandPalette, ContextStatus, ExportFormat, HammerAction, PlanAction,
     ProjectDetector,
 };
 
@@ -704,6 +704,128 @@ async fn run_app(
                                                         "No plan to execute.\n\
                                                         Use /plan to enable plan mode first.".to_string()
                                                     ));
+                                                }
+                                                app.scroll_to_bottom();
+                                                continue;
+                                            }
+                                            Ok(Command::Hammer { action }) => {
+                                                match action {
+                                                    HammerAction::List => {
+                                                        let summary = app.agent.hammers().format_summary();
+                                                        app.messages.push(MessageBlock::System(summary));
+                                                    }
+                                                    HammerAction::New { name, task } => {
+                                                        match app.agent.hammers_mut().create(&name, &task) {
+                                                            Ok(hammer) => {
+                                                                app.messages.push(MessageBlock::System(
+                                                                    format!("Created hammer '{}' for task: {}\n\n\
+                                                                    Note: Hammer execution is not yet implemented.\n\
+                                                                    The hammer system is currently available for planning purposes.", 
+                                                                    hammer.name, hammer.task)
+                                                                ));
+                                                            }
+                                                            Err(e) => {
+                                                                app.messages.push(MessageBlock::System(
+                                                                    format!("Error creating hammer: {e}")
+                                                                ));
+                                                            }
+                                                        }
+                                                    }
+                                                    HammerAction::View { name } => {
+                                                        if let Some(hammer) = app.agent.hammers().get(&name) {
+                                                            app.messages.push(MessageBlock::System(hammer.format()));
+                                                        } else {
+                                                            app.messages.push(MessageBlock::System(
+                                                                format!("Hammer '{name}' not found.\n\
+                                                                Use /hammer to list all hammers.")
+                                                            ));
+                                                        }
+                                                    }
+                                                    HammerAction::Approve { name } => {
+                                                        match app.agent.hammers_mut().approve(&name) {
+                                                            Ok(()) => {
+                                                                app.messages.push(MessageBlock::System(
+                                                                    format!("Approved hammer '{name}'")
+                                                                ));
+                                                            }
+                                                            Err(e) => {
+                                                                app.messages.push(MessageBlock::System(
+                                                                    format!("Error: {e}")
+                                                                ));
+                                                            }
+                                                        }
+                                                    }
+                                                    HammerAction::Cancel { name } => {
+                                                        match app.agent.hammers_mut().cancel(&name) {
+                                                            Ok(()) => {
+                                                                app.messages.push(MessageBlock::System(
+                                                                    format!("Cancelled hammer '{name}'")
+                                                                ));
+                                                            }
+                                                            Err(e) => {
+                                                                app.messages.push(MessageBlock::System(
+                                                                    format!("Error: {e}")
+                                                                ));
+                                                            }
+                                                        }
+                                                    }
+                                                    HammerAction::Pause { name } => {
+                                                        if let Some(hammer) = app.agent.hammers_mut().get_mut(&name) {
+                                                            hammer.pause();
+                                                            app.messages.push(MessageBlock::System(
+                                                                format!("Paused hammer '{name}'")
+                                                            ));
+                                                        } else {
+                                                            app.messages.push(MessageBlock::System(
+                                                                format!("Hammer '{name}' not found.")
+                                                            ));
+                                                        }
+                                                    }
+                                                    HammerAction::Resume { name } => {
+                                                        if let Some(hammer) = app.agent.hammers_mut().get_mut(&name) {
+                                                            hammer.resume();
+                                                            app.messages.push(MessageBlock::System(
+                                                                format!("Resumed hammer '{name}'")
+                                                            ));
+                                                        } else {
+                                                            app.messages.push(MessageBlock::System(
+                                                                format!("Hammer '{name}' not found.")
+                                                            ));
+                                                        }
+                                                    }
+                                                    HammerAction::Remove { name } => {
+                                                        match app.agent.hammers_mut().remove(&name) {
+                                                            Ok(()) => {
+                                                                app.messages.push(MessageBlock::System(
+                                                                    format!("Removed hammer '{name}'")
+                                                                ));
+                                                            }
+                                                            Err(e) => {
+                                                                app.messages.push(MessageBlock::System(
+                                                                    format!("Error: {e}")
+                                                                ));
+                                                            }
+                                                        }
+                                                    }
+                                                    HammerAction::Help => {
+                                                        app.messages.push(MessageBlock::System(
+                                                            "🔨 Hammers (Subagents) Help\n\n\
+                                                            Hammers are named subagents that can work on tasks independently.\n\n\
+                                                            Commands:\n\
+                                                            /hammer                   - List all hammers\n\
+                                                            /hammer new <n> <task>    - Create new hammer\n\
+                                                            /hammer <name>            - View hammer output\n\
+                                                            /hammer approve <name>    - Approve pending action\n\
+                                                            /hammer cancel <name>     - Cancel hammer\n\
+                                                            /hammer pause <name>      - Pause hammer\n\
+                                                            /hammer resume <name>     - Resume hammer\n\
+                                                            /hammer remove <name>     - Remove completed hammer\n\n\
+                                                            Examples:\n\
+                                                            /hammer new fixer \"Fix all test failures\"\n\
+                                                            /hammer new reviewer \"Review PR #123\"\n\
+                                                            /hammer fixer".to_string()
+                                                        ));
+                                                    }
                                                 }
                                                 app.scroll_to_bottom();
                                                 continue;

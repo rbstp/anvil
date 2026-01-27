@@ -1,5 +1,6 @@
 mod commands;
 mod context;
+mod hammer;
 mod history;
 mod instructions;
 mod loop_runner;
@@ -8,7 +9,7 @@ mod plan;
 mod project;
 mod undo;
 
-pub use commands::{Command, CommandPalette, ExportFormat, PlanAction};
+pub use commands::{Command, CommandPalette, ExportFormat, HammerAction, PlanAction};
 pub use context::ContextStatus;
 pub use loop_runner::{Agent, AgentEvent};
 pub use project::ProjectDetector;
@@ -16,6 +17,10 @@ pub use project::ProjectDetector;
 // Re-export plan types (will be used for full plan execution)
 #[allow(unused_imports)]
 pub use plan::{Plan, PlanMode, PlanStep, StepStatus};
+
+// Re-export hammer types
+#[allow(unused_imports)]
+pub use hammer::{Hammer, HammerManager, HammerOutput, HammerOutputType, HammerStatus};
 
 // Re-export types for external use
 #[allow(unused_imports)]

@@ -9,6 +9,7 @@ use crate::api::{
 use crate::tools::ToolRegistry;
 
 use super::context::ContextManager;
+use super::hammer::HammerManager;
 use super::history::ConversationDb;
 use super::instructions::{self, ProjectInstructions};
 use super::models::{Model, ModelRegistry};
@@ -97,6 +98,8 @@ pub struct Agent {
     project_instructions: Option<ProjectInstructions>,
     /// Plan mode state
     plan_mode: PlanMode,
+    /// Hammer (subagent) manager
+    hammers: HammerManager,
 }
 
 impl Agent {
@@ -119,6 +122,7 @@ impl Agent {
             model_registry,
             project_instructions: None,
             plan_mode: PlanMode::default(),
+            hammers: HammerManager::new(),
         }
     }
 
@@ -184,6 +188,16 @@ impl Agent {
     /// Get the current plan if any
     pub fn current_plan(&self) -> Option<&super::plan::Plan> {
         self.plan_mode.current_plan()
+    }
+
+    /// Get the hammer manager
+    pub fn hammers(&self) -> &HammerManager {
+        &self.hammers
+    }
+
+    /// Get mutable reference to hammer manager
+    pub fn hammers_mut(&mut self) -> &mut HammerManager {
+        &mut self.hammers
     }
 
     /// Get the current model ID
