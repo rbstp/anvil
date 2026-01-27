@@ -4,7 +4,10 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 use serde_json::Value;
 
-use super::{BashTool, ListDirTool, ReadFileTool, SearchTool, ToolImpl, ToolResult, WriteFileTool};
+use super::{
+    BashTool, DockerTool, GitTool, KubectlTool, ListDirTool, ReadFileTool, SearchTool,
+    StrReplaceTool, TerraformTool, ToolImpl, ToolResult, WriteFileTool,
+};
 use crate::api::Tool;
 
 pub struct ToolRegistry {
@@ -25,8 +28,15 @@ impl ToolRegistry {
         registry.register(BashTool);
         registry.register(ReadFileTool);
         registry.register(WriteFileTool);
+        registry.register(StrReplaceTool);
         registry.register(ListDirTool);
         registry.register(SearchTool);
+
+        // DevOps tools
+        registry.register(KubectlTool);
+        registry.register(GitTool);
+        registry.register(DockerTool);
+        registry.register(TerraformTool);
 
         registry
     }
