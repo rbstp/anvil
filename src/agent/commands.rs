@@ -28,6 +28,8 @@ pub enum Command {
     Context,
     /// Switch model
     Model { name: Option<String> },
+    /// Switch or list themes
+    Theme { name: Option<String> },
     /// Summarize and compact history
     Compact,
     /// Export conversation
@@ -136,6 +138,15 @@ impl CommandPalette {
                 Ok(Command::Model { name })
             }
 
+            "theme" | "t" => {
+                let name = if args.is_empty() {
+                    None
+                } else {
+                    Some(args.to_string())
+                };
+                Ok(Command::Theme { name })
+            }
+
             "compact" => Ok(Command::Compact),
 
             "export" | "exp" => {
@@ -205,6 +216,7 @@ Conversation Management
 Context & Model
   /context, /ctx         Show current context (files, tokens)
   /model [name]          Show or switch model
+  /theme [name]          Show or switch theme
   /project, /proj        Show detected project information
 
 File Operations
@@ -221,6 +233,7 @@ Examples:
   /export markdown          Export as markdown
   /cd ~/projects/myapp      Change to project directory
   /env AWS_PROFILE=prod     Set AWS profile
+  /theme dracula            Switch to dracula theme
 "#
     }
 
@@ -236,6 +249,7 @@ Examples:
             "/delete",
             "/context",
             "/model",
+            "/theme",
             "/compact",
             "/export",
             "/config",

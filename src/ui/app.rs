@@ -9,7 +9,7 @@ use crossterm::terminal::{
 };
 use ratatui::backend::CrosstermBackend;
 use ratatui::layout::{Constraint, Direction, Layout};
-use ratatui::style::{Color, Style};
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{
     Block, Borders, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState, Wrap,
@@ -18,7 +18,9 @@ use ratatui::Terminal;
 use tokio::sync::mpsc;
 use tui_textarea::{Input, TextArea};
 
-use super::render::{self, MessageBlock, Theme};
+use super::input_history::InputHistory;
+use super::render::{self, MessageBlock};
+use super::themes::{SimpleTheme, Theme};
 use crate::agent::{
     Agent, AgentEvent, Command, CommandPalette, ContextStatus, ExportFormat, ProjectDetector,
 };
@@ -37,24 +39,32 @@ struct App<'a> {
     agent: Agent,
     messages: Vec<MessageBlock>,
     input: TextArea<'a>,
+    input_history: InputHistory,
     scroll: usize,
     total_lines: usize,
     state: AppState,
     input_tokens: u32,
     output_tokens: u32,
     current_streaming_text: String,
+    theme: Theme,
 }
 
 impl<'a> App<'a> {
     fn new(agent: Agent) -> Self {
+        let theme = Theme::default();
         let mut input = TextArea::default();
         input.set_block(
             Block::default()
                 .borders(Borders::ALL)
-                .border_style(Style::default().fg(Color::DarkGray))
+                .border_style(Style::default().fg(theme.colors.border))
                 .title(" Message "),
         );
         input.set_cursor_line_style(Style::default());
+
+        // Initialize input history with persistence
+        let input_history = InputHistory::default_path()
+            .map(InputHistory::with_file)
+            .unwrap_or_default();
 
         Self {
             agent,
@@ -62,12 +72,69 @@ impl<'a> App<'a> {
                 "Welcome to Anvil. Type your message and press Enter to send.".to_string(),
             )],
             input,
+            input_history,
             scroll: 0,
             total_lines: 0,
             state: AppState::Idle,
             input_tokens: 0,
             output_tokens: 0,
             current_streaming_text: String::new(),
+            theme,
+        }
+    }
+
+    fn set_theme(&mut self, theme: Theme) {
+        self.theme = theme;
+        // Update input box style with new theme
+        self.input.set_block(
+            Block::default()
+                .borders(Borders::ALL)
+                .border_style(Style::default().fg(self.theme.colors.border))
+                .title(" Message "),
+        );
+    }
+
+    fn simple_theme(&self) -> SimpleTheme {
+        SimpleTheme::from(&self.theme)
+    }
+
+    fn update_input_block(&mut self) {
+        let is_multiline = self.input.lines().len() > 1;
+        let title = if is_multiline {
+            " Message (Shift+Enter: newline, Enter: send) "
+        } else {
+            " Message "
+        };
+        self.input.set_block(
+            Block::default()
+                .borders(Borders::ALL)
+                .border_style(Style::default().fg(self.theme.colors.border))
+                .title(title),
+        );
+    }
+
+    fn get_input_text(&self) -> String {
+        self.input.lines().join("\n")
+    }
+
+    fn set_input_text(&mut self, text: &str) {
+        // Clear current input
+        self.input.select_all();
+        self.input.delete_char();
+        // Insert new text
+        self.input.insert_str(text);
+    }
+
+    fn history_up(&mut self) {
+        let current = self.get_input_text();
+        if let Some(entry) = self.input_history.up(&current) {
+            self.set_input_text(&entry);
+        }
+    }
+
+    fn history_down(&mut self) {
+        if let Some(entry) = self.input_history.down() {
+            self.set_input_text(&entry);
         }
     }
 
@@ -125,17 +192,25 @@ async fn run_app(
     event_tx: mpsc::Sender<AgentEvent>,
     event_rx: &mut mpsc::Receiver<AgentEvent>,
 ) -> Result<()> {
-    let theme = Theme::default();
-
     loop {
+        // Get simple theme for rendering
+        let theme = app.simple_theme();
+
+        // Update input block with multi-line indicator
+        app.update_input_block();
+
+        // Calculate dynamic input height (min 3, max 10 lines)
+        let input_lines = app.input.lines().len().max(1);
+        let input_height = (input_lines as u16 + 2).clamp(3, 10); // +2 for borders
+
         // Draw UI
         terminal.draw(|f| {
             let chunks = Layout::default()
                 .direction(Direction::Vertical)
                 .constraints([
-                    Constraint::Min(1),    // Messages
-                    Constraint::Length(1), // Status bar
-                    Constraint::Length(3), // Input
+                    Constraint::Min(1),           // Messages
+                    Constraint::Length(1),        // Status bar
+                    Constraint::Length(input_height), // Input (dynamic)
                 ])
                 .split(f.area());
 
@@ -198,6 +273,7 @@ async fn run_app(
                 app.input_tokens,
                 app.output_tokens,
                 matches!(app.state, AppState::Processing),
+                &theme,
             );
 
             // Input area
@@ -211,7 +287,7 @@ async fn run_app(
             } = &app.state
             {
                 let input_str = serde_json::to_string_pretty(tool_input).unwrap_or_default();
-                render::render_confirmation_dialog(f, f.area(), tool_name, &input_str);
+                render::render_confirmation_dialog(f, f.area(), tool_name, &input_str, &theme);
             }
         })?;
 
@@ -260,13 +336,30 @@ async fn run_app(
                                     KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                                         return Ok(());
                                     }
-                                    KeyCode::Enter if !app.input.lines()[0].is_empty() => {
+                                    KeyCode::Up if !key.modifiers.contains(KeyModifiers::CONTROL) && app.input.lines().len() <= 1 => {
+                                        // History navigation (only for single-line input)
+                                        app.history_up();
+                                    }
+                                    KeyCode::Down if !key.modifiers.contains(KeyModifiers::CONTROL) && app.input.lines().len() <= 1 => {
+                                        // History navigation (only for single-line input)
+                                        app.history_down();
+                                    }
+                                    KeyCode::Enter if key.modifiers.contains(KeyModifiers::SHIFT) => {
+                                        // Shift+Enter inserts a newline
+                                        app.input.insert_newline();
+                                    }
+                                    KeyCode::Enter if !app.input.lines().iter().all(|l| l.is_empty()) => {
                                         let prompt: String = app.input.lines().join("\n");
+
+                                        // Add to input history
+                                        app.input_history.add(prompt.clone());
+                                        app.input_history.reset_navigation();
+
                                         app.input = TextArea::default();
                                         app.input.set_block(
                                             Block::default()
                                                 .borders(Borders::ALL)
-                                                .border_style(Style::default().fg(Color::DarkGray))
+                                                .border_style(Style::default().fg(app.theme.colors.border))
                                                 .title(" Message "),
                                         );
 
@@ -486,6 +579,32 @@ async fn run_app(
                                                 app.messages.push(MessageBlock::System(
                                                     "Command not yet implemented.".to_string()
                                                 ));
+                                                app.scroll_to_bottom();
+                                                continue;
+                                            }
+                                            Ok(Command::Theme { name }) => {
+                                                match name {
+                                                    Some(theme_name) => {
+                                                        if let Some(new_theme) = Theme::by_name(&theme_name) {
+                                                            app.set_theme(new_theme);
+                                                            app.messages.push(MessageBlock::System(
+                                                                format!("Theme changed to: {theme_name}")
+                                                            ));
+                                                        } else {
+                                                            let available = Theme::available_themes().join(", ");
+                                                            app.messages.push(MessageBlock::System(
+                                                                format!("Unknown theme: {theme_name}\nAvailable: {available}")
+                                                            ));
+                                                        }
+                                                    }
+                                                    None => {
+                                                        let current = &app.theme.name;
+                                                        let available = Theme::available_themes().join(", ");
+                                                        app.messages.push(MessageBlock::System(
+                                                            format!("Current theme: {current}\nAvailable: {available}")
+                                                        ));
+                                                    }
+                                                }
                                                 app.scroll_to_bottom();
                                                 continue;
                                             }

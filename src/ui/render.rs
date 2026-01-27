@@ -6,34 +6,10 @@ use ratatui::Frame;
 use serde::Serialize;
 
 use super::syntax;
+use super::themes::SimpleTheme;
 
-/// Color palette for the UI
-#[allow(dead_code)] // All fields are part of the theme system
-pub struct Theme {
-    pub bg: Color,
-    pub fg: Color,
-    pub accent: Color,
-    pub success: Color,
-    pub error: Color,
-    pub warning: Color,
-    pub muted: Color,
-    pub border: Color,
-}
-
-impl Default for Theme {
-    fn default() -> Self {
-        Self {
-            bg: Color::Reset,
-            fg: Color::White,
-            accent: Color::Rgb(124, 58, 237), // Purple
-            success: Color::Green,
-            error: Color::Red,
-            warning: Color::Yellow,
-            muted: Color::DarkGray,
-            border: Color::DarkGray,
-        }
-    }
-}
+/// Re-export SimpleTheme as Theme for backward compatibility
+pub type Theme = SimpleTheme;
 
 /// Message types for display
 #[derive(Clone, Serialize)]
@@ -333,9 +309,8 @@ pub fn render_status_bar(
     input_tokens: u32,
     output_tokens: u32,
     is_processing: bool,
+    theme: &Theme,
 ) {
-    let theme = Theme::default();
-
     let status = if is_processing {
         vec![
             Span::styled("⏳ ", Style::default().fg(theme.warning)),
@@ -364,9 +339,13 @@ pub fn render_status_bar(
 }
 
 /// Render confirmation dialog
-pub fn render_confirmation_dialog(f: &mut Frame, area: Rect, tool_name: &str, tool_input: &str) {
-    let theme = Theme::default();
-
+pub fn render_confirmation_dialog(
+    f: &mut Frame,
+    area: Rect,
+    tool_name: &str,
+    tool_input: &str,
+    theme: &Theme,
+) {
     // Center the dialog
     let dialog_width = area.width.min(80);
     let dialog_height = area.height.min(20);
