@@ -603,6 +603,35 @@ async fn run_app(
                                                 app.scroll_to_bottom();
                                                 continue;
                                             }
+                                            Ok(Command::Instructions { reload }) => {
+                                                if reload {
+                                                    // Reload instructions from project
+                                                    app.agent.reload_instructions().await;
+                                                    if let Some(inst) = app.agent.project_instructions() {
+                                                        app.messages.push(MessageBlock::System(
+                                                            format!("Reloaded instructions:\n\n{}", inst.summary())
+                                                        ));
+                                                    } else {
+                                                        app.messages.push(MessageBlock::System(
+                                                            "No instruction file found (CLAUDE.md or AGENT.md).".to_string()
+                                                        ));
+                                                    }
+                                                } else {
+                                                    // Show current instructions
+                                                    if let Some(inst) = app.agent.project_instructions() {
+                                                        app.messages.push(MessageBlock::System(inst.summary()));
+                                                    } else {
+                                                        app.messages.push(MessageBlock::System(
+                                                            "No project instructions loaded.\n\n\
+                                                            Create a CLAUDE.md or AGENT.md file in your project root \
+                                                            to customize Anvil's behavior for this project.\n\n\
+                                                            Supported files: CLAUDE.md, AGENT.md, .claude/instructions.md, .agent/instructions.md".to_string()
+                                                        ));
+                                                    }
+                                                }
+                                                app.scroll_to_bottom();
+                                                continue;
+                                            }
                                             Ok(Command::Config) | Ok(Command::Compact) => {
                                                 app.messages.push(MessageBlock::System(
                                                     "Command not yet implemented.".to_string()

@@ -10,6 +10,7 @@ use crate::tools::ToolRegistry;
 
 use super::context::ContextManager;
 use super::history::ConversationDb;
+use super::instructions::{self, ProjectInstructions};
 use super::models::{Model, ModelRegistry};
 use super::project::{ProjectDetector, ProjectInfo};
 use super::undo::OperationHistory;
@@ -91,6 +92,8 @@ pub struct Agent {
     project_info: Option<ProjectInfo>,
     /// Model registry for available models
     model_registry: ModelRegistry,
+    /// Project-specific instructions (from CLAUDE.md/AGENT.md)
+    project_instructions: Option<ProjectInstructions>,
 }
 
 impl Agent {
@@ -111,6 +114,37 @@ impl Agent {
             current_conversation_id: None,
             project_info: None,
             model_registry,
+            project_instructions: None,
+        }
+    }
+
+    /// Build the full system prompt including project instructions
+    fn build_system_prompt(&self) -> String {
+        let mut prompt = SYSTEM_PROMPT.to_string();
+
+        // Append project instructions if available
+        if let Some(instructions) = &self.project_instructions {
+            prompt.push_str(&instructions.format_for_system_prompt());
+        }
+
+        prompt
+    }
+
+    /// Load project instructions from a directory
+    #[allow(dead_code)] // Direct load method for testing/future use
+    pub async fn load_instructions(&mut self, path: &std::path::Path) {
+        self.project_instructions = instructions::load_instructions(path).await;
+    }
+
+    /// Get current project instructions
+    pub fn project_instructions(&self) -> Option<&ProjectInstructions> {
+        self.project_instructions.as_ref()
+    }
+
+    /// Reload project instructions from the current project root
+    pub async fn reload_instructions(&mut self) {
+        if let Some(info) = &self.project_info {
+            self.project_instructions = instructions::load_instructions(&info.root).await;
         }
     }
 
@@ -156,9 +190,11 @@ impl Agent {
         Ok(())
     }
 
-    /// Detect project type in directory
+    /// Detect project type in directory and load instructions
     pub async fn detect_project(&mut self, path: &std::path::Path) {
         let info = ProjectDetector::detect(path).await;
+        // Load instructions from project root
+        self.project_instructions = instructions::load_instructions(&info.root).await;
         self.project_info = Some(info);
     }
 
@@ -302,11 +338,12 @@ impl Agent {
     /// Run a single prompt without streaming (for non-interactive mode)
     pub async fn run_once(&mut self, prompt: &str) -> Result<String> {
         self.messages.push(Message::user(prompt));
+        let system_prompt = self.build_system_prompt();
 
         loop {
             let response = self
                 .client
-                .request(SYSTEM_PROMPT, &self.messages, &self.tools.list())
+                .request(&system_prompt, &self.messages, &self.tools.list())
                 .await?;
 
             // Extract text content
@@ -424,10 +461,12 @@ impl Agent {
     }
 
     async fn run_agent_loop(&mut self, event_tx: mpsc::Sender<AgentEvent>) -> Result<()> {
+        let system_prompt = self.build_system_prompt();
+
         loop {
             let mut stream = self
                 .client
-                .stream(SYSTEM_PROMPT, &self.messages, &self.tools.list())
+                .stream(&system_prompt, &self.messages, &self.tools.list())
                 .await?;
 
             let mut current_content: Vec<ContentBlock> = Vec::new();

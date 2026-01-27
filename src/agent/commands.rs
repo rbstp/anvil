@@ -30,6 +30,8 @@ pub enum Command {
     Model { name: Option<String> },
     /// Switch or list themes
     Theme { name: Option<String> },
+    /// Show or reload project instructions
+    Instructions { reload: bool },
     /// Summarize and compact history
     Compact,
     /// Export conversation
@@ -147,6 +149,11 @@ impl CommandPalette {
                 Ok(Command::Theme { name })
             }
 
+            "instructions" | "inst" => {
+                let reload = args.to_lowercase() == "reload";
+                Ok(Command::Instructions { reload })
+            }
+
             "compact" => Ok(Command::Compact),
 
             "export" | "exp" => {
@@ -218,6 +225,8 @@ Context & Model
   /model [name]          Show or switch model
   /theme [name]          Show or switch theme
   /project, /proj        Show detected project information
+  /instructions, /inst   Show loaded project instructions
+  /instructions reload   Reload instructions from file
 
 File Operations
   /undo [n]              Undo last n file operations (default: 1)
@@ -234,6 +243,7 @@ Examples:
   /cd ~/projects/myapp      Change to project directory
   /env AWS_PROFILE=prod     Set AWS profile
   /theme dracula            Switch to dracula theme
+  /model opus               Switch to Opus model
 "#
     }
 
@@ -250,6 +260,7 @@ Examples:
             "/context",
             "/model",
             "/theme",
+            "/instructions",
             "/compact",
             "/export",
             "/config",

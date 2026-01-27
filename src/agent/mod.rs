@@ -1,6 +1,7 @@
 mod commands;
 mod context;
 mod history;
+mod instructions;
 mod loop_runner;
 mod models;
 mod project;
@@ -11,7 +12,9 @@ pub use context::ContextStatus;
 pub use loop_runner::{Agent, AgentEvent};
 pub use project::ProjectDetector;
 
-// Re-export Model and ModelRegistry for external use
+// Re-export types for external use
+#[allow(unused_imports)]
+pub use instructions::ProjectInstructions;
 #[allow(unused_imports)]
 pub use models::{Model, ModelRegistry};
 
