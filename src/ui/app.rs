@@ -23,7 +23,7 @@ use super::render::{self, MessageBlock};
 use super::themes::{SimpleTheme, Theme};
 use crate::agent::{
     Agent, AgentEvent, Command, CommandPalette, ContextStatus, ExportFormat, HammerAction, PlanAction,
-    ProjectDetector,
+    Priority, ProjectDetector, TaskAction,
 };
 
 enum AppState {
@@ -824,6 +824,123 @@ async fn run_app(
                                                             /hammer new fixer \"Fix all test failures\"\n\
                                                             /hammer new reviewer \"Review PR #123\"\n\
                                                             /hammer fixer".to_string()
+                                                        ));
+                                                    }
+                                                }
+                                                app.scroll_to_bottom();
+                                                continue;
+                                            }
+                                            Ok(Command::Task { action }) => {
+                                                match action {
+                                                    TaskAction::List => {
+                                                        let summary = app.agent.tasks().format_summary();
+                                                        app.messages.push(MessageBlock::System(summary));
+                                                    }
+                                                    TaskAction::Add { title, priority } => {
+                                                        let parsed_priority = priority.and_then(|s| Priority::from_str(&s));
+                                                        let task = app.agent.tasks_mut().add(&title);
+                                                        let task_id = task.id.clone();
+                                                        if let Some(p) = parsed_priority {
+                                                            if let Some(t) = app.agent.tasks_mut().get_mut(&task_id) {
+                                                                t.priority = p;
+                                                            }
+                                                        }
+                                                        let _ = app.agent.save_tasks();
+                                                        if let Some(task) = app.agent.tasks().get(&task_id) {
+                                                            app.messages.push(MessageBlock::System(
+                                                                format!("Created task: {}", task.format_short())
+                                                            ));
+                                                        }
+                                                    }
+                                                    TaskAction::View { id } => {
+                                                        if let Some(task) = app.agent.tasks().get(&id) {
+                                                            app.messages.push(MessageBlock::System(task.format_detailed()));
+                                                        } else {
+                                                            app.messages.push(MessageBlock::System(
+                                                                format!("Task '{id}' not found.\n\
+                                                                Use /tasks to list all tasks.")
+                                                            ));
+                                                        }
+                                                    }
+                                                    TaskAction::Done { id } => {
+                                                        if let Some(task) = app.agent.tasks_mut().get_mut(&id) {
+                                                            task.complete();
+                                                            let msg = format!("Completed: {}", task.format_short());
+                                                            let _ = app.agent.save_tasks();
+                                                            app.messages.push(MessageBlock::System(msg));
+                                                        } else {
+                                                            app.messages.push(MessageBlock::System(
+                                                                format!("Task '{id}' not found.")
+                                                            ));
+                                                        }
+                                                    }
+                                                    TaskAction::Start { id } => {
+                                                        if let Some(task) = app.agent.tasks_mut().get_mut(&id) {
+                                                            task.start();
+                                                            let msg = format!("Started: {}", task.format_short());
+                                                            let _ = app.agent.save_tasks();
+                                                            app.messages.push(MessageBlock::System(msg));
+                                                        } else {
+                                                            app.messages.push(MessageBlock::System(
+                                                                format!("Task '{id}' not found.")
+                                                            ));
+                                                        }
+                                                    }
+                                                    TaskAction::Block { id, reason } => {
+                                                        if let Some(task) = app.agent.tasks_mut().get_mut(&id) {
+                                                            task.block(&reason);
+                                                            let msg = format!("Blocked: {}", task.format_short());
+                                                            let _ = app.agent.save_tasks();
+                                                            app.messages.push(MessageBlock::System(msg));
+                                                        } else {
+                                                            app.messages.push(MessageBlock::System(
+                                                                format!("Task '{id}' not found.")
+                                                            ));
+                                                        }
+                                                    }
+                                                    TaskAction::Assign { id, hammer } => {
+                                                        if let Some(task) = app.agent.tasks_mut().get_mut(&id) {
+                                                            task.assign(&hammer);
+                                                            let msg = format!("Assigned to {hammer}: {}", task.format_short());
+                                                            let _ = app.agent.save_tasks();
+                                                            app.messages.push(MessageBlock::System(msg));
+                                                        } else {
+                                                            app.messages.push(MessageBlock::System(
+                                                                format!("Task '{id}' not found.")
+                                                            ));
+                                                        }
+                                                    }
+                                                    TaskAction::Delete { id } => {
+                                                        if let Some(task) = app.agent.tasks_mut().remove(&id) {
+                                                            let _ = app.agent.save_tasks();
+                                                            app.messages.push(MessageBlock::System(
+                                                                format!("Deleted task: {}", task.title)
+                                                            ));
+                                                        } else {
+                                                            app.messages.push(MessageBlock::System(
+                                                                format!("Task '{id}' not found.")
+                                                            ));
+                                                        }
+                                                    }
+                                                    TaskAction::Help => {
+                                                        app.messages.push(MessageBlock::System(
+                                                            "Task List Help\n\n\
+                                                            Persistent task management for tracking work.\n\n\
+                                                            Commands:\n\
+                                                            /tasks, /todo             - List all tasks\n\
+                                                            /task add <title>         - Add a new task\n\
+                                                            /task add <title> -p high - Add with priority\n\
+                                                            /task <id>                - View task details\n\
+                                                            /task done <id>           - Mark task as done\n\
+                                                            /task start <id>          - Start working on task\n\
+                                                            /task block <id> <reason> - Block task\n\
+                                                            /task assign <id> <ham>   - Assign to hammer\n\
+                                                            /task delete <id>         - Delete task\n\n\
+                                                            Priorities: low, medium, high, critical\n\n\
+                                                            Examples:\n\
+                                                            /task add \"Fix login bug\" --priority high\n\
+                                                            /task abc123 done\n\
+                                                            /task assign abc123 fixer".to_string()
                                                         ));
                                                     }
                                                 }

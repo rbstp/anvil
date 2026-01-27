@@ -38,6 +38,8 @@ pub enum Command {
     Execute,
     /// Hammer (subagent) commands
     Hammer { action: HammerAction },
+    /// Task list commands
+    Task { action: TaskAction },
     /// Summarize and compact history
     Compact,
     /// Export conversation
@@ -91,6 +93,29 @@ pub enum HammerAction {
     /// Remove a completed/failed hammer
     Remove { name: String },
     /// Show hammer help
+    Help,
+}
+
+/// Actions for the /task command
+#[derive(Debug, Clone)]
+pub enum TaskAction {
+    /// List all tasks
+    List,
+    /// Add a new task
+    Add { title: String, priority: Option<String> },
+    /// View a specific task
+    View { id: String },
+    /// Mark task as done
+    Done { id: String },
+    /// Start working on a task
+    Start { id: String },
+    /// Block a task
+    Block { id: String, reason: String },
+    /// Assign task to a hammer
+    Assign { id: String, hammer: String },
+    /// Delete a task
+    Delete { id: String },
+    /// Show task help
     Help,
 }
 
@@ -270,6 +295,89 @@ impl CommandPalette {
                 Ok(Command::Hammer { action })
             }
 
+            "task" | "tasks" | "todo" => {
+                let parts: Vec<&str> = args.splitn(2, ' ').collect();
+                let subcommand = parts.first().map(|s| s.to_lowercase()).unwrap_or_default();
+                let subargs = parts.get(1).map(|s| s.trim()).unwrap_or("");
+
+                let action = match subcommand.as_str() {
+                    "" | "list" | "ls" => TaskAction::List,
+                    "add" | "new" | "create" => {
+                        if subargs.is_empty() {
+                            bail!("Usage: /task add <title> [--priority high]");
+                        }
+                        // Check for priority flag
+                        let (title, priority) = if subargs.contains("--priority") || subargs.contains("-p") {
+                            let flag_pos = subargs.find("--priority").or_else(|| subargs.find("-p"));
+                            if let Some(pos) = flag_pos {
+                                let title = subargs[..pos].trim().to_string();
+                                let priority_part = &subargs[pos..];
+                                let priority = priority_part
+                                    .split_whitespace()
+                                    .nth(1)
+                                    .map(|s| s.to_string());
+                                (title, priority)
+                            } else {
+                                (subargs.to_string(), None)
+                            }
+                        } else {
+                            (subargs.to_string(), None)
+                        };
+                        TaskAction::Add { title, priority }
+                    }
+                    "view" | "show" => {
+                        if subargs.is_empty() {
+                            bail!("Usage: /task view <id>");
+                        }
+                        TaskAction::View { id: subargs.to_string() }
+                    }
+                    "done" | "complete" | "finish" => {
+                        if subargs.is_empty() {
+                            bail!("Usage: /task done <id>");
+                        }
+                        TaskAction::Done { id: subargs.to_string() }
+                    }
+                    "start" | "begin" => {
+                        if subargs.is_empty() {
+                            bail!("Usage: /task start <id>");
+                        }
+                        TaskAction::Start { id: subargs.to_string() }
+                    }
+                    "block" => {
+                        // Parse: /task block <id> <reason>
+                        let block_parts: Vec<&str> = subargs.splitn(2, ' ').collect();
+                        if block_parts.len() < 2 {
+                            bail!("Usage: /task block <id> <reason>");
+                        }
+                        TaskAction::Block {
+                            id: block_parts[0].to_string(),
+                            reason: block_parts[1].to_string(),
+                        }
+                    }
+                    "assign" => {
+                        // Parse: /task assign <id> <hammer>
+                        let assign_parts: Vec<&str> = subargs.splitn(2, ' ').collect();
+                        if assign_parts.len() < 2 {
+                            bail!("Usage: /task assign <id> <hammer>");
+                        }
+                        TaskAction::Assign {
+                            id: assign_parts[0].to_string(),
+                            hammer: assign_parts[1].to_string(),
+                        }
+                    }
+                    "delete" | "rm" | "remove" => {
+                        if subargs.is_empty() {
+                            bail!("Usage: /task delete <id>");
+                        }
+                        TaskAction::Delete { id: subargs.to_string() }
+                    }
+                    "help" | "?" => TaskAction::Help,
+                    // If not a subcommand, treat as viewing a task by ID
+                    id => TaskAction::View { id: id.to_string() },
+                };
+                Ok(Command::Task { action })
+            }
+
             "compact" => Ok(Command::Compact),
 
             "export" | "exp" => {
@@ -360,6 +468,15 @@ Hammers (Subagents)
   /hammer resume <name>  Resume a paused hammer
   /hammer remove <name>  Remove a completed hammer
 
+Tasks
+  /tasks, /todo          List all tasks
+  /task add <title>      Add a new task
+  /task <id> done        Mark task as done
+  /task <id>             View task details
+  /task start <id>       Start working on a task
+  /task assign <id> <h>  Assign task to hammer
+  /task delete <id>      Delete a task
+
 File Operations
   /undo [n]              Undo last n file operations (default: 1)
   /operations, /ops      Show file operation history
@@ -379,6 +496,8 @@ Examples:
   /plan                     Enable plan mode before complex task
   /hammer new fixer "Fix all test failures"  Create hammer
   /hammer fixer             View hammer output
+  /task add "Review PR"     Create a task
+  /task abc123 done         Mark task as done
 "#
     }
 
@@ -399,6 +518,9 @@ Examples:
             "/plan",
             "/execute",
             "/hammer",
+            "/task",
+            "/tasks",
+            "/todo",
             "/compact",
             "/export",
             "/config",

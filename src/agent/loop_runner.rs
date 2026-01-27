@@ -15,6 +15,7 @@ use super::instructions::{self, ProjectInstructions};
 use super::models::{Model, ModelRegistry};
 use super::plan::PlanMode;
 use super::project::{ProjectDetector, ProjectInfo};
+use super::tasks::TaskList;
 use super::undo::OperationHistory;
 
 #[allow(dead_code)] // Will be used for enhanced context in system prompt
@@ -100,6 +101,8 @@ pub struct Agent {
     plan_mode: PlanMode,
     /// Hammer (subagent) manager
     hammers: HammerManager,
+    /// Task list
+    tasks: TaskList,
 }
 
 impl Agent {
@@ -108,6 +111,9 @@ impl Agent {
         let context = ContextManager::new(200_000, 8192, 1500);
         let operations = Arc::new(Mutex::new(OperationHistory::with_max_history(50)));
         let model_registry = ModelRegistry::new();
+        
+        // Load task list from default path, or create empty if not available
+        let tasks = TaskList::load_default().unwrap_or_default();
 
         Self {
             client,
@@ -123,6 +129,7 @@ impl Agent {
             project_instructions: None,
             plan_mode: PlanMode::default(),
             hammers: HammerManager::new(),
+            tasks,
         }
     }
 
@@ -198,6 +205,21 @@ impl Agent {
     /// Get mutable reference to hammer manager
     pub fn hammers_mut(&mut self) -> &mut HammerManager {
         &mut self.hammers
+    }
+
+    /// Get the task list
+    pub fn tasks(&self) -> &TaskList {
+        &self.tasks
+    }
+
+    /// Get mutable reference to task list
+    pub fn tasks_mut(&mut self) -> &mut TaskList {
+        &mut self.tasks
+    }
+
+    /// Save the task list to disk
+    pub fn save_tasks(&self) -> Result<()> {
+        self.tasks.save().map_err(|e| anyhow::anyhow!("Failed to save tasks: {e}"))
     }
 
     /// Get the current model ID
