@@ -49,6 +49,9 @@ toml = "0.8"
 regex = "1"
 glob = "0.3"
 
+# Database for conversation persistence
+rusqlite = { version = "0.32", features = ["bundled"] }
+
 [dev-dependencies]
 tokio-test = "0.4"
 tempfile = "3"
