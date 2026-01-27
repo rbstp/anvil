@@ -412,3 +412,237 @@ pub fn render_confirmation_dialog(
     f.render_widget(block, dialog_area);
     f.render_widget(paragraph, inner);
 }
+
+/// Render history search overlay (Ctrl+R)
+pub fn render_search_overlay(
+    f: &mut Frame,
+    area: Rect,
+    query: &str,
+    results: &[String],
+    selected: usize,
+    theme: &Theme,
+) {
+    // Position at bottom of screen, above input area
+    let overlay_height = (results.len() + 3).min(15) as u16;
+    let overlay_width = area.width.min(80);
+    let overlay_area = Rect::new(
+        (area.width - overlay_width) / 2,
+        area.height.saturating_sub(overlay_height + 5),
+        overlay_width,
+        overlay_height,
+    );
+
+    let block = Block::default()
+        .title(Span::styled(
+            " History Search (Ctrl+R) ",
+            Style::default()
+                .fg(theme.accent)
+                .add_modifier(Modifier::BOLD),
+        ))
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(theme.accent));
+
+    let inner = block.inner(overlay_area);
+
+    let mut lines: Vec<Line> = Vec::new();
+
+    // Search prompt line
+    lines.push(Line::from(vec![
+        Span::styled("Search: ", Style::default().fg(theme.muted)),
+        Span::styled(query.to_string(), Style::default().fg(theme.fg)),
+        Span::styled("▌", Style::default().fg(theme.accent)),
+    ]));
+    lines.push(Line::from(""));
+
+    // Results (limited to visible area)
+    let max_results = inner.height.saturating_sub(3) as usize;
+    if results.is_empty() {
+        lines.push(Line::from(Span::styled(
+            "No matches found",
+            Style::default().fg(theme.muted).add_modifier(Modifier::ITALIC),
+        )));
+    } else {
+        for (i, result) in results.iter().take(max_results).enumerate() {
+            let is_selected = i == selected;
+            let prefix = if is_selected { "▶ " } else { "  " };
+            let style = if is_selected {
+                Style::default().fg(theme.accent).add_modifier(Modifier::BOLD)
+            } else {
+                Style::default().fg(theme.fg)
+            };
+            
+            // Truncate long entries
+            let display_text = if result.len() > (inner.width as usize - 4) {
+                format!("{}...", &result[..(inner.width as usize - 7)])
+            } else {
+                result.clone()
+            };
+            
+            lines.push(Line::from(Span::styled(
+                format!("{prefix}{display_text}"),
+                style,
+            )));
+        }
+        
+        // Show count if more results
+        if results.len() > max_results {
+            lines.push(Line::from(Span::styled(
+                format!("  ... and {} more", results.len() - max_results),
+                Style::default().fg(theme.muted),
+            )));
+        }
+    }
+
+    // Instructions
+    lines.push(Line::from(""));
+    lines.push(Line::from(vec![
+        Span::styled("↑/↓", Style::default().fg(theme.success)),
+        Span::raw(" select  "),
+        Span::styled("Enter", Style::default().fg(theme.success)),
+        Span::raw(" use  "),
+        Span::styled("Esc", Style::default().fg(theme.warning)),
+        Span::raw(" cancel"),
+    ]));
+
+    let paragraph = Paragraph::new(lines).wrap(Wrap { trim: false });
+
+    // Clear background area
+    let clear_block = Block::default()
+        .style(Style::default().bg(Color::Rgb(30, 30, 40)));
+    f.render_widget(clear_block, overlay_area);
+    f.render_widget(block, overlay_area);
+    f.render_widget(paragraph, inner);
+}
+
+/// Render autocomplete popup above the input area
+pub fn render_autocomplete_popup(
+    f: &mut Frame,
+    area: Rect,
+    completions: &[String],
+    selected: usize,
+    theme: &Theme,
+) {
+    if completions.is_empty() {
+        return;
+    }
+
+    // Calculate popup position (above the input area)
+    let popup_height = (completions.len() + 2).min(10) as u16;
+    let popup_width = completions.iter().map(|s| s.len()).max().unwrap_or(10) as u16 + 4;
+    let popup_width = popup_width.min(area.width - 4);
+    
+    let popup_area = Rect::new(
+        2,
+        area.height.saturating_sub(popup_height + 4),
+        popup_width,
+        popup_height,
+    );
+
+    let block = Block::default()
+        .title(Span::styled(
+            " Commands ",
+            Style::default().fg(theme.accent),
+        ))
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(theme.border));
+
+    let inner = block.inner(popup_area);
+
+    let mut lines: Vec<Line> = Vec::new();
+    for (i, completion) in completions.iter().enumerate() {
+        let is_selected = i == selected;
+        let prefix = if is_selected { "▶ " } else { "  " };
+        let style = if is_selected {
+            Style::default().fg(theme.accent).add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(theme.fg)
+        };
+        lines.push(Line::from(Span::styled(
+            format!("{prefix}{completion}"),
+            style,
+        )));
+    }
+
+    let paragraph = Paragraph::new(lines);
+
+    // Clear background
+    let clear_block = Block::default()
+        .style(Style::default().bg(Color::Rgb(30, 30, 40)));
+    f.render_widget(clear_block, popup_area);
+    f.render_widget(block, popup_area);
+    f.render_widget(paragraph, inner);
+}
+
+/// Render the preview panel for split view mode
+pub fn render_preview_panel(
+    f: &mut Frame,
+    area: Rect,
+    title: &str,
+    content_lines: Vec<Line<'static>>,
+    theme: &Theme,
+) {
+    let block = Block::default()
+        .title(Span::styled(
+            format!(" {title} "),
+            Style::default()
+                .fg(theme.accent)
+                .add_modifier(Modifier::BOLD),
+        ))
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(theme.border));
+
+    let inner = block.inner(area);
+    
+    let paragraph = Paragraph::new(content_lines)
+        .wrap(Wrap { trim: false });
+
+    f.render_widget(block, area);
+    f.render_widget(paragraph, inner);
+}
+
+/// Generate preview content lines for help
+pub fn preview_help_content(theme: &Theme) -> Vec<Line<'static>> {
+    vec![
+        Line::from(Span::styled(
+            "Split View Mode",
+            Style::default().fg(theme.accent).add_modifier(Modifier::BOLD),
+        )),
+        Line::from(""),
+        Line::from("This panel shows contextual information:"),
+        Line::from(""),
+        Line::from(vec![
+            Span::styled("• ", Style::default().fg(theme.success)),
+            Span::raw("File contents when referenced"),
+        ]),
+        Line::from(vec![
+            Span::styled("• ", Style::default().fg(theme.success)),
+            Span::raw("Hammer output and status"),
+        ]),
+        Line::from(vec![
+            Span::styled("• ", Style::default().fg(theme.success)),
+            Span::raw("Diffs and code changes"),
+        ]),
+        Line::from(""),
+        Line::from(Span::styled(
+            "Commands:",
+            Style::default().add_modifier(Modifier::BOLD),
+        )),
+        Line::from(vec![
+            Span::styled("/split", Style::default().fg(theme.warning)),
+            Span::raw(" - Toggle split view"),
+        ]),
+        Line::from(""),
+        Line::from(Span::styled(
+            "Keyboard Shortcuts:",
+            Style::default().add_modifier(Modifier::BOLD),
+        )),
+        Line::from(vec![
+            Span::styled("Ctrl+R", Style::default().fg(theme.warning)),
+            Span::raw(" - Search history"),
+        ]),
+        Line::from(vec![
+            Span::styled("PageUp/Down", Style::default().fg(theme.warning)),
+            Span::raw(" - Scroll messages"),
+        ]),
+    ]
+}

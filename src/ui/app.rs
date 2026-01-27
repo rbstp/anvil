@@ -22,8 +22,8 @@ use super::input_history::InputHistory;
 use super::render::{self, MessageBlock};
 use super::themes::{SimpleTheme, Theme};
 use crate::agent::{
-    Agent, AgentEvent, Command, CommandPalette, ContextStatus, ExportFormat, HammerAction, PlanAction,
-    Priority, ProjectDetector, TaskAction,
+    Agent, AgentEvent, Command, CommandPalette, ContextStatus, ExportFormat, HammerAction,
+    HammerEvent, HammerRunner, PlanAction, Priority, ProjectDetector, TaskAction,
 };
 
 enum AppState {
@@ -34,6 +34,54 @@ enum AppState {
         tool_name: String,
         tool_input: serde_json::Value,
     },
+    /// Interactive history search mode (Ctrl+R)
+    Searching {
+        /// Current search query
+        query: String,
+        /// Matching results (newest first)
+        results: Vec<String>,
+        /// Currently selected index in results
+        selected: usize,
+    },
+}
+
+/// Layout mode for the TUI
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum LayoutMode {
+    /// Normal vertical layout (messages above, input below)
+    #[default]
+    Normal,
+    /// Split view with preview panel on the right
+    Split,
+}
+
+/// Content to display in the preview panel during split view
+#[allow(dead_code)] // Variants will be used as split view is enhanced
+#[derive(Debug, Clone, Default)]
+enum PreviewContent {
+    #[default]
+    None,
+    /// Show a file with optional highlighting
+    File { path: String, content: String, language: Option<String> },
+    /// Show hammer output
+    Hammer { name: String, output: String },
+    /// Show a diff
+    Diff { content: String },
+    /// Show help information
+    Help,
+}
+
+/// Autocomplete state for command input
+#[derive(Debug, Clone, Default)]
+struct AutocompleteState {
+    /// Whether autocomplete is active
+    active: bool,
+    /// Current completions
+    completions: Vec<String>,
+    /// Currently selected completion index
+    selected: usize,
+    /// The prefix being completed
+    prefix: String,
 }
 
 struct App<'a> {
@@ -48,6 +96,16 @@ struct App<'a> {
     output_tokens: u32,
     current_streaming_text: String,
     theme: Theme,
+    /// Layout mode (normal or split view)
+    layout_mode: LayoutMode,
+    /// Content for the preview panel in split view
+    preview_content: PreviewContent,
+    /// Command autocomplete state
+    autocomplete: AutocompleteState,
+    /// Background hammer runner (optional - needs API key)
+    hammer_runner: Option<HammerRunner>,
+    /// Hammer event receiver
+    hammer_event_rx: Option<mpsc::Receiver<HammerEvent>>,
 }
 
 impl<'a> App<'a> {
@@ -81,7 +139,25 @@ impl<'a> App<'a> {
             output_tokens: 0,
             current_streaming_text: String::new(),
             theme,
+            layout_mode: LayoutMode::default(),
+            preview_content: PreviewContent::default(),
+            autocomplete: AutocompleteState::default(),
+            hammer_runner: None,
+            hammer_event_rx: None,
         }
+    }
+
+    /// Initialize the hammer runner with API credentials
+    #[allow(dead_code)] // Infrastructure for hammer execution - will be used when API key is available
+    fn init_hammer_runner(&mut self, api_key: &str, model: &str, tools: std::sync::Arc<crate::tools::ToolRegistry>) {
+        let (tx, rx) = mpsc::channel::<HammerEvent>(100);
+        self.hammer_runner = Some(HammerRunner::new(
+            api_key.to_string(),
+            model.to_string(),
+            tools,
+            tx,
+        ));
+        self.hammer_event_rx = Some(rx);
     }
 
     fn set_theme(&mut self, theme: Theme) {
@@ -153,6 +229,118 @@ impl<'a> App<'a> {
     fn scroll_to_bottom(&mut self) {
         self.scroll = self.total_lines.saturating_sub(10);
     }
+
+    /// Enter history search mode (Ctrl+R)
+    fn enter_search_mode(&mut self) {
+        let results = self.input_history.search("").iter().map(|s| s.to_string()).collect();
+        self.state = AppState::Searching {
+            query: String::new(),
+            results,
+            selected: 0,
+        };
+    }
+
+    /// Update search results based on current query
+    fn update_search_results(&mut self, query: &str) {
+        if let AppState::Searching { results, selected, .. } = &mut self.state {
+            *results = self.input_history.search(query).iter().map(|s| s.to_string()).collect();
+            // Reset selection if out of bounds
+            if *selected >= results.len() {
+                *selected = 0;
+            }
+        }
+    }
+
+    /// Select the current search result and exit search mode
+    fn select_search_result(&mut self) {
+        let result_to_set = if let AppState::Searching { results, selected, .. } = &self.state {
+            results.get(*selected).cloned()
+        } else {
+            None
+        };
+        
+        if let Some(result) = result_to_set {
+            self.set_input_text(&result);
+        }
+        self.state = AppState::Idle;
+    }
+
+    /// Cancel search mode without selecting
+    fn cancel_search(&mut self) {
+        self.state = AppState::Idle;
+    }
+
+    /// Toggle between normal and split layout modes
+    fn toggle_layout(&mut self) {
+        self.layout_mode = match self.layout_mode {
+            LayoutMode::Normal => {
+                // When entering split mode, show help by default
+                self.preview_content = PreviewContent::Help;
+                LayoutMode::Split
+            }
+            LayoutMode::Split => {
+                self.preview_content = PreviewContent::None;
+                LayoutMode::Normal
+            }
+        };
+    }
+
+    /// Set the preview content for split view
+    #[allow(dead_code)] // Will be used as split view is enhanced
+    fn set_preview(&mut self, content: PreviewContent) {
+        self.preview_content = content;
+    }
+
+    /// Trigger or cycle autocomplete for commands
+    fn handle_tab(&mut self) {
+        let current_input = self.get_input_text();
+        
+        // Only autocomplete if input starts with /
+        if !current_input.starts_with('/') {
+            // Reset autocomplete state if not a command
+            self.autocomplete = AutocompleteState::default();
+            return;
+        }
+
+        if self.autocomplete.active && self.autocomplete.prefix == current_input {
+            // Cycle through completions
+            if !self.autocomplete.completions.is_empty() {
+                self.autocomplete.selected = (self.autocomplete.selected + 1) % self.autocomplete.completions.len();
+                let completion = self.autocomplete.completions[self.autocomplete.selected].clone();
+                self.set_input_text(&completion);
+            }
+        } else {
+            // Find matching completions
+            let commands = CommandPalette::command_names();
+            let completions: Vec<String> = commands
+                .iter()
+                .filter(|cmd| cmd.starts_with(&current_input))
+                .map(|s| s.to_string())
+                .collect();
+
+            if completions.is_empty() {
+                self.autocomplete = AutocompleteState::default();
+            } else if completions.len() == 1 {
+                // Single match - complete it directly
+                self.set_input_text(&completions[0]);
+                self.autocomplete = AutocompleteState::default();
+            } else {
+                // Multiple matches - start cycling
+                self.autocomplete = AutocompleteState {
+                    active: true,
+                    completions: completions.clone(),
+                    selected: 0,
+                    prefix: current_input,
+                };
+                self.set_input_text(&completions[0]);
+            }
+        }
+    }
+
+    /// Clear autocomplete state
+    fn clear_autocomplete(&mut self) {
+        self.autocomplete = AutocompleteState::default();
+    }
 }
 
 pub async fn run_tui(agent: Agent, initial_prompt: Option<String>) -> Result<()> {
@@ -206,19 +394,34 @@ async fn run_app(
 
         // Draw UI
         terminal.draw(|f| {
-            let chunks = Layout::default()
+            // First split: vertical layout for main content area
+            let main_chunks = Layout::default()
                 .direction(Direction::Vertical)
                 .constraints([
-                    Constraint::Min(1),           // Messages
+                    Constraint::Min(1),           // Main area (messages or split)
                     Constraint::Length(1),        // Status bar
                     Constraint::Length(input_height), // Input (dynamic)
                 ])
                 .split(f.area());
 
+            // The main area might be split horizontally in split mode
+            let (messages_area, preview_area) = if app.layout_mode == LayoutMode::Split {
+                let horizontal = Layout::default()
+                    .direction(Direction::Horizontal)
+                    .constraints([
+                        Constraint::Percentage(65),  // Messages (65%)
+                        Constraint::Percentage(35),  // Preview (35%)
+                    ])
+                    .split(main_chunks[0]);
+                (horizontal[0], Some(horizontal[1]))
+            } else {
+                (main_chunks[0], None)
+            };
+
             // Render messages
             let mut all_lines: Vec<Line> = Vec::new();
             for msg in &app.messages {
-                all_lines.extend(msg.to_lines(&theme, chunks[0].width - 2));
+                all_lines.extend(msg.to_lines(&theme, messages_area.width.saturating_sub(2)));
             }
 
             // Add streaming text if any
@@ -246,7 +449,7 @@ async fn run_app(
                 .border_style(Style::default().fg(theme.border))
                 .title(" Anvil ");
 
-            let inner_height = chunks[0].height.saturating_sub(2) as usize;
+            let inner_height = messages_area.height.saturating_sub(2) as usize;
             let visible_lines: Vec<Line> = all_lines
                 .into_iter()
                 .skip(app.scroll)
@@ -257,30 +460,81 @@ async fn run_app(
                 .block(messages_block)
                 .wrap(Wrap { trim: false });
 
-            f.render_widget(messages, chunks[0]);
+            f.render_widget(messages, messages_area);
 
             // Scrollbar
             if app.total_lines > inner_height {
                 let scrollbar = Scrollbar::new(ScrollbarOrientation::VerticalRight);
                 let mut scrollbar_state = ScrollbarState::new(app.total_lines).position(app.scroll);
-                f.render_stateful_widget(scrollbar, chunks[0], &mut scrollbar_state);
+                f.render_stateful_widget(scrollbar, messages_area, &mut scrollbar_state);
             }
 
-                            // Status bar
-                            let model_name = app.agent.current_model().map(|m| m.short_display());
-                            render::render_status_bar(
-                                f,
-                                chunks[1],
-                                app.agent.message_count(),
-                                app.input_tokens,
-                                app.output_tokens,
-                                matches!(app.state, AppState::Processing),
-                                model_name.as_deref(),
-                                &theme,
-                            );
+            // Render preview panel if in split mode
+            if let Some(preview_rect) = preview_area {
+                let (title, content_lines) = match &app.preview_content {
+                    PreviewContent::None => {
+                        ("Preview", vec![Line::from(Span::styled(
+                            "No content to preview",
+                            Style::default().fg(theme.muted).add_modifier(ratatui::style::Modifier::ITALIC),
+                        ))])
+                    }
+                    PreviewContent::Help => {
+                        ("Help", render::preview_help_content(&theme))
+                    }
+                    PreviewContent::File { path, content, language } => {
+                        let mut lines = vec![
+                            Line::from(Span::styled(
+                                path.clone(),
+                                Style::default().fg(theme.accent),
+                            )),
+                            Line::from(""),
+                        ];
+                        // Use syntax highlighting if language is known
+                        if let Some(lang) = language {
+                            lines.extend(super::syntax::highlight_code(content, lang));
+                        } else {
+                            for line in content.lines() {
+                                lines.push(Line::from(line.to_string()));
+                            }
+                        }
+                        ("File", lines)
+                    }
+                    PreviewContent::Hammer { name, output } => {
+                        let mut lines = vec![
+                            Line::from(Span::styled(
+                                format!("Hammer: {name}"),
+                                Style::default().fg(theme.warning).add_modifier(ratatui::style::Modifier::BOLD),
+                            )),
+                            Line::from(""),
+                        ];
+                        for line in output.lines() {
+                            lines.push(Line::from(line.to_string()));
+                        }
+                        ("Hammer", lines)
+                    }
+                    PreviewContent::Diff { content } => {
+                        let lines = super::syntax::highlight_code(content, "diff");
+                        ("Diff", lines)
+                    }
+                };
+                render::render_preview_panel(f, preview_rect, title, content_lines, &theme);
+            }
+
+            // Status bar
+            let model_name = app.agent.current_model().map(|m| m.short_display());
+            render::render_status_bar(
+                f,
+                main_chunks[1],
+                app.agent.message_count(),
+                app.input_tokens,
+                app.output_tokens,
+                matches!(app.state, AppState::Processing),
+                model_name.as_deref(),
+                &theme,
+            );
 
             // Input area
-            f.render_widget(&app.input, chunks[2]);
+            f.render_widget(&app.input, main_chunks[2]);
 
             // Confirmation dialog overlay
             if let AppState::WaitingConfirmation {
@@ -291,6 +545,22 @@ async fn run_app(
             {
                 let input_str = serde_json::to_string_pretty(tool_input).unwrap_or_default();
                 render::render_confirmation_dialog(f, f.area(), tool_name, &input_str, &theme);
+            }
+
+            // History search overlay
+            if let AppState::Searching { query, results, selected } = &app.state {
+                render::render_search_overlay(f, f.area(), query, results, *selected, &theme);
+            }
+
+            // Autocomplete popup (only when active and in Idle state)
+            if app.autocomplete.active && matches!(app.state, AppState::Idle) {
+                render::render_autocomplete_popup(
+                    f,
+                    f.area(),
+                    &app.autocomplete.completions,
+                    app.autocomplete.selected,
+                    &theme,
+                );
             }
         })?;
 
@@ -338,6 +608,10 @@ async fn run_app(
                                 match key.code {
                                     KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                                         return Ok(());
+                                    }
+                                    KeyCode::Char('r') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                                        // Enter history search mode
+                                        app.enter_search_mode();
                                     }
                                     KeyCode::Up if !key.modifiers.contains(KeyModifiers::CONTROL) && app.input.lines().len() <= 1 => {
                                         // History navigation (only for single-line input)
@@ -439,6 +713,18 @@ async fn run_app(
                                                         "No project detected. Run in a project directory.".to_string()
                                                     ));
                                                 }
+                                                app.scroll_to_bottom();
+                                                continue;
+                                            }
+                                            Ok(Command::Split) => {
+                                                app.toggle_layout();
+                                                let mode_name = match app.layout_mode {
+                                                    LayoutMode::Normal => "normal",
+                                                    LayoutMode::Split => "split",
+                                                };
+                                                app.messages.push(MessageBlock::System(
+                                                    format!("Switched to {mode_name} view mode.")
+                                                ));
                                                 app.scroll_to_bottom();
                                                 continue;
                                             }
@@ -739,7 +1025,18 @@ async fn run_app(
                                                 match action {
                                                     HammerAction::List => {
                                                         let summary = app.agent.hammers().format_summary();
-                                                        app.messages.push(MessageBlock::System(summary));
+                                                        // Also show running status from hammer_runner
+                                                        let running_info = if let Some(ref runner) = app.hammer_runner {
+                                                            let running = runner.running_names();
+                                                            if running.is_empty() {
+                                                                String::new()
+                                                            } else {
+                                                                format!("\n\nRunning in background: {}", running.join(", "))
+                                                            }
+                                                        } else {
+                                                            String::new()
+                                                        };
+                                                        app.messages.push(MessageBlock::System(format!("{summary}{running_info}")));
                                                     }
                                                     HammerAction::New { name, task, task_id } => {
                                                         // If task_id provided, verify the task exists
@@ -777,10 +1074,13 @@ async fn run_app(
                                                                 } else {
                                                                     ""
                                                                 };
+                                                                let runner_msg = if app.hammer_runner.is_some() {
+                                                                    "\n\nUse /hammer start to run this hammer in background."
+                                                                } else {
+                                                                    "\n\nNote: Background execution not initialized (no API key)."
+                                                                };
                                                                 app.messages.push(MessageBlock::System(
-                                                                    format!("Created hammer '{hammer_name}' for task: {hammer_task}\n\n\
-                                                                    Note: Hammer execution is not yet implemented.\n\
-                                                                    The hammer system is currently available for planning purposes.{link_msg}")
+                                                                    format!("Created hammer '{hammer_name}' for task: {hammer_task}{link_msg}{runner_msg}")
                                                                 ));
                                                             }
                                                             Err(e) => {
@@ -790,9 +1090,50 @@ async fn run_app(
                                                             }
                                                         }
                                                     }
+                                                    HammerAction::Start { name } => {
+                                                        // Start a hammer running in background
+                                                        if let Some(ref mut runner) = app.hammer_runner {
+                                                            if let Some(hammer) = app.agent.hammers().get(&name) {
+                                                                match runner.start(hammer.clone()).await {
+                                                                    Ok(()) => {
+                                                                        app.messages.push(MessageBlock::System(
+                                                                            format!("Started hammer '{name}' in background.\n\
+                                                                            Use /hammer {name} to view output.")
+                                                                        ));
+                                                                    }
+                                                                    Err(e) => {
+                                                                        app.messages.push(MessageBlock::System(
+                                                                            format!("Error starting hammer: {e}")
+                                                                        ));
+                                                                    }
+                                                                }
+                                                            } else {
+                                                                app.messages.push(MessageBlock::System(
+                                                                    format!("Hammer '{name}' not found.\n\
+                                                                    Create one first with: /hammer new {name} <task>")
+                                                                ));
+                                                            }
+                                                        } else {
+                                                            app.messages.push(MessageBlock::System(
+                                                                "Background execution not available.\n\
+                                                                The hammer runner needs API credentials to run."
+                                                            .to_string()));
+                                                        }
+                                                    }
                                                     HammerAction::View { name } => {
                                                         if let Some(hammer) = app.agent.hammers().get(&name) {
-                                                            app.messages.push(MessageBlock::System(hammer.format()));
+                                                            // Also check if running in background
+                                                            let running = app.hammer_runner.as_ref()
+                                                                .map(|r| r.is_running(&name))
+                                                                .unwrap_or(false);
+                                                            let running_msg = if running {
+                                                                "\n\n[Currently running in background]"
+                                                            } else {
+                                                                ""
+                                                            };
+                                                            app.messages.push(MessageBlock::System(
+                                                                format!("{}{running_msg}", hammer.format())
+                                                            ));
                                                         } else {
                                                             app.messages.push(MessageBlock::System(
                                                                 format!("Hammer '{name}' not found.\n\
@@ -801,6 +1142,28 @@ async fn run_app(
                                                         }
                                                     }
                                                     HammerAction::Approve { name } => {
+                                                        // First try the runner (for background execution)
+                                                        if let Some(ref runner) = app.hammer_runner {
+                                                            if runner.is_running(&name) {
+                                                                match runner.approve(&name).await {
+                                                                    Ok(()) => {
+                                                                        app.messages.push(MessageBlock::System(
+                                                                            format!("Approved tool execution for hammer '{name}'")
+                                                                        ));
+                                                                        app.scroll_to_bottom();
+                                                                        continue;
+                                                                    }
+                                                                    Err(e) => {
+                                                                        app.messages.push(MessageBlock::System(
+                                                                            format!("Error: {e}")
+                                                                        ));
+                                                                        app.scroll_to_bottom();
+                                                                        continue;
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                        // Fall back to hammer manager approval (for planning)
                                                         match app.agent.hammers_mut().approve(&name) {
                                                             Ok(()) => {
                                                                 app.messages.push(MessageBlock::System(
@@ -814,7 +1177,54 @@ async fn run_app(
                                                             }
                                                         }
                                                     }
+                                                    HammerAction::Reject { name } => {
+                                                        // Reject a pending tool execution
+                                                        if let Some(ref runner) = app.hammer_runner {
+                                                            if runner.is_running(&name) {
+                                                                match runner.reject(&name).await {
+                                                                    Ok(()) => {
+                                                                        app.messages.push(MessageBlock::System(
+                                                                            format!("Rejected tool execution for hammer '{name}'")
+                                                                        ));
+                                                                    }
+                                                                    Err(e) => {
+                                                                        app.messages.push(MessageBlock::System(
+                                                                            format!("Error: {e}")
+                                                                        ));
+                                                                    }
+                                                                }
+                                                            } else {
+                                                                app.messages.push(MessageBlock::System(
+                                                                    format!("Hammer '{name}' is not running.")
+                                                                ));
+                                                            }
+                                                        } else {
+                                                            app.messages.push(MessageBlock::System(
+                                                                "Background execution not available.".to_string()
+                                                            ));
+                                                        }
+                                                    }
                                                     HammerAction::Cancel { name } => {
+                                                        // First try to cancel in runner
+                                                        if let Some(ref mut runner) = app.hammer_runner {
+                                                            if runner.is_running(&name) {
+                                                                match runner.cancel(&name).await {
+                                                                    Ok(()) => {
+                                                                        app.messages.push(MessageBlock::System(
+                                                                            format!("Cancelled running hammer '{name}'")
+                                                                        ));
+                                                                        app.scroll_to_bottom();
+                                                                        continue;
+                                                                    }
+                                                                    Err(e) => {
+                                                                        app.messages.push(MessageBlock::System(
+                                                                            format!("Error cancelling runner: {e}")
+                                                                        ));
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                        // Also cancel in hammer manager
                                                         match app.agent.hammers_mut().cancel(&name) {
                                                             Ok(()) => {
                                                                 app.messages.push(MessageBlock::System(
@@ -829,6 +1239,26 @@ async fn run_app(
                                                         }
                                                     }
                                                     HammerAction::Pause { name } => {
+                                                        // Try runner first
+                                                        if let Some(ref runner) = app.hammer_runner {
+                                                            if runner.is_running(&name) {
+                                                                match runner.pause(&name).await {
+                                                                    Ok(()) => {
+                                                                        app.messages.push(MessageBlock::System(
+                                                                            format!("Paused running hammer '{name}'")
+                                                                        ));
+                                                                        app.scroll_to_bottom();
+                                                                        continue;
+                                                                    }
+                                                                    Err(e) => {
+                                                                        app.messages.push(MessageBlock::System(
+                                                                            format!("Error: {e}")
+                                                                        ));
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                        // Fall back to hammer object
                                                         if let Some(hammer) = app.agent.hammers_mut().get_mut(&name) {
                                                             hammer.pause();
                                                             app.messages.push(MessageBlock::System(
@@ -841,6 +1271,26 @@ async fn run_app(
                                                         }
                                                     }
                                                     HammerAction::Resume { name } => {
+                                                        // Try runner first
+                                                        if let Some(ref runner) = app.hammer_runner {
+                                                            if runner.is_running(&name) {
+                                                                match runner.resume(&name).await {
+                                                                    Ok(()) => {
+                                                                        app.messages.push(MessageBlock::System(
+                                                                            format!("Resumed running hammer '{name}'")
+                                                                        ));
+                                                                        app.scroll_to_bottom();
+                                                                        continue;
+                                                                    }
+                                                                    Err(e) => {
+                                                                        app.messages.push(MessageBlock::System(
+                                                                            format!("Error: {e}")
+                                                                        ));
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                        // Fall back to hammer object
                                                         if let Some(hammer) = app.agent.hammers_mut().get_mut(&name) {
                                                             hammer.resume();
                                                             app.messages.push(MessageBlock::System(
@@ -902,8 +1352,10 @@ async fn run_app(
                                                             /hammer                   - List all hammers\n\
                                                             /hammer new <n> <task>    - Create new hammer\n\
                                                             /hammer new <n> --task <id> <task> - Create linked hammer\n\
+                                                            /hammer start <name>      - Start hammer in background\n\
                                                             /hammer <name>            - View hammer output\n\
-                                                            /hammer approve <name>    - Approve pending action\n\
+                                                            /hammer approve <name>    - Approve pending tool execution\n\
+                                                            /hammer reject <name>     - Reject pending tool execution\n\
                                                             /hammer cancel <name>     - Cancel hammer\n\
                                                             /hammer pause <name>      - Pause hammer\n\
                                                             /hammer resume <name>     - Resume hammer\n\
@@ -911,6 +1363,7 @@ async fn run_app(
                                                             /hammer remove <name>     - Remove completed hammer\n\n\
                                                             Examples:\n\
                                                             /hammer new fixer \"Fix all test failures\"\n\
+                                                            /hammer start fixer\n\
                                                             /hammer new fixer --task abc123 \"Fix the bug\"\n\
                                                             /hammer link fixer abc123\n\
                                                             /hammer fixer".to_string()
@@ -1089,7 +1542,17 @@ async fn run_app(
                                     KeyCode::Down if key.modifiers.contains(KeyModifiers::CONTROL) => {
                                         app.scroll_down(1);
                                     }
+                                    KeyCode::Tab => {
+                                        // Command autocomplete
+                                        app.handle_tab();
+                                    }
+                                    KeyCode::Esc => {
+                                        // Clear autocomplete state
+                                        app.clear_autocomplete();
+                                    }
                                     _ => {
+                                        // Clear autocomplete on any other input
+                                        app.clear_autocomplete();
                                         app.input.input(Input::from(key));
                                     }
                                 }
@@ -1097,6 +1560,62 @@ async fn run_app(
                             AppState::Processing => {
                                 if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
                                     return Ok(());
+                                }
+                            }
+                            AppState::Searching { .. } => {
+                                match key.code {
+                                    KeyCode::Esc => {
+                                        app.cancel_search();
+                                    }
+                                    KeyCode::Enter => {
+                                        app.select_search_result();
+                                    }
+                                    KeyCode::Up => {
+                                        // Move selection up (to newer results)
+                                        if let AppState::Searching { selected, .. } = &mut app.state {
+                                            if *selected > 0 {
+                                                *selected -= 1;
+                                            }
+                                        }
+                                    }
+                                    KeyCode::Down => {
+                                        // Move selection down (to older results)
+                                        if let AppState::Searching { results, selected, .. } = &mut app.state {
+                                            if *selected + 1 < results.len() {
+                                                *selected += 1;
+                                            }
+                                        }
+                                    }
+                                    KeyCode::Backspace => {
+                                        let q = if let AppState::Searching { query, .. } = &mut app.state {
+                                            query.pop();
+                                            query.clone()
+                                        } else {
+                                            String::new()
+                                        };
+                                        app.update_search_results(&q);
+                                    }
+                                    KeyCode::Char('r') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                                        // Ctrl+R again cycles through results
+                                        if let AppState::Searching { results, selected, .. } = &mut app.state {
+                                            if !results.is_empty() {
+                                                *selected = (*selected + 1) % results.len();
+                                            }
+                                        }
+                                    }
+                                    KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                                        app.cancel_search();
+                                    }
+                                    KeyCode::Char(c) => {
+                                        let q = if let AppState::Searching { query, .. } = &mut app.state {
+                                            query.push(c);
+                                            query.clone()
+                                        } else {
+                                            String::new()
+                                        };
+                                        app.update_search_results(&q);
+                                    }
+                                    _ => {}
                                 }
                             }
                         }
@@ -1151,6 +1670,108 @@ async fn run_app(
                     AgentEvent::Usage { input_tokens, output_tokens } => {
                         app.input_tokens = input_tokens;
                         app.output_tokens = output_tokens;
+                    }
+                }
+            }
+
+            // Hammer events (background subagent execution)
+            Some(hammer_event) = async {
+                if let Some(ref mut rx) = app.hammer_event_rx {
+                    rx.recv().await
+                } else {
+                    // No hammer runner, return pending future
+                    std::future::pending::<Option<HammerEvent>>().await
+                }
+            } => {
+                match hammer_event {
+                    HammerEvent::Started { name } => {
+                        app.messages.push(MessageBlock::System(
+                            format!("[Hammer '{name}'] Started")
+                        ));
+                        // Update hammer status in manager
+                        if let Some(hammer) = app.agent.hammers_mut().get_mut(&name) {
+                            hammer.start();
+                        }
+                        app.scroll_to_bottom();
+                    }
+                    HammerEvent::Text { name, text } => {
+                        // Update hammer output
+                        if let Some(hammer) = app.agent.hammers_mut().get_mut(&name) {
+                            hammer.add_text(&text);
+                        }
+                        // Optionally show in split view if that hammer is being previewed
+                        if let PreviewContent::Hammer { name: preview_name, output } = &mut app.preview_content {
+                            if preview_name == &name {
+                                output.push_str(&text);
+                            }
+                        }
+                    }
+                    HammerEvent::ToolStart { name, tool, input } => {
+                        app.messages.push(MessageBlock::System(
+                            format!("[Hammer '{name}'] Using tool: {tool}\n{input}")
+                        ));
+                        app.scroll_to_bottom();
+                    }
+                    HammerEvent::ToolResult { name, tool, output, is_error } => {
+                        let status = if is_error { "ERROR" } else { "OK" };
+                        // Update hammer with tool result
+                        if let Some(hammer) = app.agent.hammers_mut().get_mut(&name) {
+                            hammer.add_tool_result(&tool, &output, is_error);
+                        }
+                        // Show brief notification
+                        let truncated_output = if output.len() > 200 {
+                            format!("{}...", &output[..200])
+                        } else {
+                            output
+                        };
+                        app.messages.push(MessageBlock::System(
+                            format!("[Hammer '{name}'] Tool {tool} [{status}]: {truncated_output}")
+                        ));
+                        app.scroll_to_bottom();
+                    }
+                    HammerEvent::ApprovalNeeded { name, tool, input } => {
+                        app.messages.push(MessageBlock::System(
+                            format!("[Hammer '{name}'] APPROVAL NEEDED for tool: {tool}\n\
+                            Input: {input}\n\n\
+                            Use /hammer approve {name} or /hammer reject {name}")
+                        ));
+                        // Update hammer status
+                        if let Some(hammer) = app.agent.hammers_mut().get_mut(&name) {
+                            hammer.wait_for_approval(tool, input);
+                        }
+                        app.scroll_to_bottom();
+                    }
+                    HammerEvent::Completed { name, summary } => {
+                        app.messages.push(MessageBlock::System(
+                            format!("[Hammer '{name}'] COMPLETED\n\nSummary:\n{summary}")
+                        ));
+                        // Update hammer status
+                        if let Some(hammer) = app.agent.hammers_mut().get_mut(&name) {
+                            hammer.complete(&summary);
+                        }
+                        app.scroll_to_bottom();
+                    }
+                    HammerEvent::Failed { name, error } => {
+                        app.messages.push(MessageBlock::System(
+                            format!("[Hammer '{name}'] FAILED: {error}")
+                        ));
+                        // Update hammer status
+                        if let Some(hammer) = app.agent.hammers_mut().get_mut(&name) {
+                            hammer.fail(&error);
+                        }
+                        app.scroll_to_bottom();
+                    }
+                    HammerEvent::Cancelled { name } => {
+                        app.messages.push(MessageBlock::System(
+                            format!("[Hammer '{name}'] Cancelled")
+                        ));
+                        app.scroll_to_bottom();
+                    }
+                    HammerEvent::StatusChanged { name, status } => {
+                        app.messages.push(MessageBlock::System(
+                            format!("[Hammer '{name}'] Status: {status}")
+                        ));
+                        app.scroll_to_bottom();
                     }
                 }
             }

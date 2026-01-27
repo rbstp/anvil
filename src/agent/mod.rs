@@ -1,6 +1,7 @@
 mod commands;
 mod context;
 mod hammer;
+mod hammer_runner;
 mod history;
 mod instructions;
 mod loop_runner;
@@ -26,6 +27,10 @@ pub use plan::{Plan, PlanMode, PlanStep, StepStatus};
 // Re-export hammer types
 #[allow(unused_imports)]
 pub use hammer::{Hammer, HammerManager, HammerOutput, HammerOutputType, HammerStatus};
+
+// Re-export hammer runner types
+#[allow(unused_imports)]
+pub use hammer_runner::{HammerEvent, HammerRunner};
 
 // Re-export task types
 #[allow(unused_imports)]

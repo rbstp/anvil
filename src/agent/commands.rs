@@ -54,6 +54,8 @@ pub enum Command {
     Operations,
     /// Show project information
     Project,
+    /// Toggle split view mode
+    Split,
     /// Quit the application
     Quit,
     /// Not a command - regular message
@@ -80,10 +82,14 @@ pub enum HammerAction {
     List,
     /// Create a new hammer
     New { name: String, task: String, task_id: Option<String> },
+    /// Start a hammer (execute it in background)
+    Start { name: String },
     /// View a specific hammer's output
     View { name: String },
     /// Approve a pending tool execution
     Approve { name: String },
+    /// Reject a pending tool execution
+    Reject { name: String },
     /// Cancel a hammer
     Cancel { name: String },
     /// Pause a running hammer
@@ -285,11 +291,23 @@ impl CommandPalette {
                         }
                         HammerAction::View { name: subargs.to_string() }
                     }
+                    "start" | "run" | "exec" => {
+                        if subargs.is_empty() {
+                            bail!("Usage: /hammer start <name>");
+                        }
+                        HammerAction::Start { name: subargs.to_string() }
+                    }
                     "approve" | "yes" | "y" => {
                         if subargs.is_empty() {
                             bail!("Usage: /hammer approve <name>");
                         }
                         HammerAction::Approve { name: subargs.to_string() }
+                    }
+                    "reject" | "no" | "n" => {
+                        if subargs.is_empty() {
+                            bail!("Usage: /hammer reject <name>");
+                        }
+                        HammerAction::Reject { name: subargs.to_string() }
                     }
                     "cancel" | "stop" => {
                         if subargs.is_empty() {
@@ -457,6 +475,8 @@ impl CommandPalette {
 
             "project" | "proj" => Ok(Command::Project),
 
+            "split" => Ok(Command::Split),
+
             "quit" | "exit" | "q" => Ok(Command::Quit),
 
             _ => bail!("Unknown command: /{cmd}. Type /help for available commands."),
@@ -473,6 +493,7 @@ Navigation & Control
   /clear, /cls           Clear conversation history
   /cd <path>             Change working directory
   /env <key>=<value>     Set environment variable
+  /split                 Toggle split view mode
 
 Conversation Management
   /save [name]           Save current conversation
@@ -500,8 +521,10 @@ Hammers (Subagents)
   /hammer                List all hammers
   /hammer new <n> <task> Create new hammer with name and task
   /hammer new <n> --task <id> <task>  Create hammer linked to a task
+  /hammer start <name>   Start/run a hammer in background
   /hammer <name>         View hammer output
   /hammer approve <name> Approve pending tool execution
+  /hammer reject <name>  Reject pending tool execution
   /hammer cancel <name>  Cancel a running hammer
   /hammer pause <name>   Pause a hammer
   /hammer resume <name>  Resume a paused hammer
@@ -536,6 +559,7 @@ Examples:
   /plan                     Enable plan mode before complex task
   /hammer new fixer "Fix all test failures"  Create hammer
   /hammer new fixer --task abc123 "Fix it"   Create linked hammer
+  /hammer start fixer        Start the hammer running
   /hammer link fixer abc123   Link existing hammer to task
   /hammer fixer             View hammer output
   /task add "Review PR"     Create a task
@@ -570,6 +594,7 @@ Examples:
             "/env",
             "/operations",
             "/project",
+            "/split",
             "/quit",
         ]
     }
