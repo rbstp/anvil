@@ -79,7 +79,7 @@ impl ToolImpl for ReadFileTool {
                         )));
                     }
                 }
-                return Ok(ToolResult::error(format!("Failed to read file: {}", e)));
+                return Ok(ToolResult::error(format!("Failed to read file: {e}")));
             }
         };
 
@@ -103,9 +103,12 @@ impl ToolImpl for ReadFileTool {
 
         // Build output with line numbers
         let mut output = String::new();
-        
+
         // Add file info header
-        output.push_str(&format!("File: {} ({} lines total)\n", input.path, total_lines));
+        output.push_str(&format!(
+            "File: {} ({} lines total)\n",
+            input.path, total_lines
+        ));
         if input.start_line.is_some() || input.end_line.is_some() {
             output.push_str(&format!("Showing lines {}-{}\n", start + 1, end));
         }
@@ -117,7 +120,7 @@ impl ToolImpl for ReadFileTool {
 
         for (idx, line) in lines[start..end].iter().enumerate() {
             let line_num = start + idx + 1;
-            output.push_str(&format!("{:>padding$} | {}\n", line_num, line, padding = padding));
+            output.push_str(&format!("{line_num:>padding$} | {line}\n"));
         }
 
         // Truncate if too long

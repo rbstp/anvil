@@ -1,6 +1,6 @@
 mod app;
+mod diff_view;
 mod render;
 mod syntax;
-mod diff_view;
 
 pub use app::run_tui;

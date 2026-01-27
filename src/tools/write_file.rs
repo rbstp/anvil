@@ -76,7 +76,11 @@ impl ToolImpl for WriteFileTool {
         fs::write(path, &input.content).await?;
 
         // Generate output with diff if applicable
-        let mut output = format!("Successfully wrote {} bytes to {}\n", input.content.len(), input.path);
+        let mut output = format!(
+            "Successfully wrote {} bytes to {}\n",
+            input.content.len(),
+            input.path
+        );
 
         if let Some(old) = old_content {
             output.push_str("\n--- Changes ---\n");
@@ -104,7 +108,7 @@ pub fn generate_diff(old: &str, new: &str) -> String {
         }
 
         for op in group {
-            for change in diff.iter_inline_changes(op) {
+            for change in diff.iter_changes(op) {
                 let sign = match change.tag() {
                     ChangeTag::Delete => "-",
                     ChangeTag::Insert => "+",
@@ -112,14 +116,7 @@ pub fn generate_diff(old: &str, new: &str) -> String {
                 };
 
                 output.push_str(sign);
-                for (emphasized, value) in change.iter_strings_lossy() {
-                    if emphasized {
-                        // Could add ANSI codes here for TUI
-                        output.push_str(&value);
-                    } else {
-                        output.push_str(&value);
-                    }
-                }
+                output.push_str(change.value());
                 if change.missing_newline() {
                     output.push_str("\n\\ No newline at end of file\n");
                 }

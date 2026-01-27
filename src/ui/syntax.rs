@@ -36,16 +36,13 @@ pub fn highlight_code(code: &str, language: &str) -> Vec<Line<'static>> {
 
 /// Convert syntect style to ratatui style
 fn syntect_to_ratatui(style: SyntectStyle) -> Style {
-    let fg = Color::Rgb(
-        style.foreground.r,
-        style.foreground.g,
-        style.foreground.b,
-    );
+    let fg = Color::Rgb(style.foreground.r, style.foreground.g, style.foreground.b);
 
     Style::default().fg(fg)
 }
 
 /// Detect language from filename or first line
+#[allow(dead_code)] // Will be used for automatic syntax detection
 pub fn detect_language(filename: Option<&str>, first_line: Option<&str>) -> &'static str {
     if let Some(name) = filename {
         // Common DevOps file extensions
@@ -129,13 +126,13 @@ pub fn format_code_block(
     show_line_numbers: bool,
 ) -> Vec<Line<'static>> {
     let highlighted = highlight_code(code, language);
-    
+
     if !show_line_numbers {
         return highlighted;
     }
 
     let num_width = highlighted.len().to_string().len();
-    
+
     highlighted
         .into_iter()
         .enumerate()
@@ -144,7 +141,7 @@ pub fn format_code_block(
                 format!("{:>width$} │ ", i + 1, width = num_width),
                 Style::default().fg(Color::DarkGray),
             );
-            
+
             let mut spans = vec![line_num];
             spans.extend(line.spans);
             Line::from(spans)

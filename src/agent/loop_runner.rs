@@ -47,7 +47,11 @@ pub enum AgentEvent {
     /// Tool use starting
     ToolStart { name: String, input: String },
     /// Tool execution completed
-    ToolResult { name: String, output: String, is_error: bool },
+    ToolResult {
+        name: String,
+        output: String,
+        is_error: bool,
+    },
     /// Waiting for user confirmation
     ConfirmationNeeded { tool_name: String, input: String },
     /// Agent turn completed
@@ -55,7 +59,10 @@ pub enum AgentEvent {
     /// Error occurred
     Error(String),
     /// Usage stats
-    Usage { input_tokens: u32, output_tokens: u32 },
+    Usage {
+        input_tokens: u32,
+        output_tokens: u32,
+    },
 }
 
 pub struct Agent {
@@ -76,6 +83,7 @@ impl Agent {
     }
 
     /// Get the tool registry for UI to check confirmations
+    #[allow(dead_code)] // Will be used for tool introspection
     pub fn tools(&self) -> &ToolRegistry {
         &self.tools
     }
@@ -128,7 +136,7 @@ impl Agent {
             // Execute tools
             let mut results = Vec::new();
             for (id, name, input) in tool_uses {
-                println!("Executing tool: {} with input: {}", name, input);
+                println!("Executing tool: {name} with input: {input}");
                 let result = self.tools.execute(&name, input).await?;
                 println!("Result: {}", result.output);
                 results.push(if result.is_error {
@@ -170,7 +178,7 @@ impl Agent {
         if confirmed {
             // Execute the tool
             let result = self.tools.execute(tool_name, tool_input.clone()).await?;
-            
+
             let _ = event_tx
                 .send(AgentEvent::ToolResult {
                     name: tool_name.to_string(),
@@ -299,12 +307,11 @@ impl Agent {
                         }
 
                         // Handle pending confirmation
-                        if let Some((id, name, input)) = pending_confirmation.take() {
+                        if let Some((_id, name, input)) = pending_confirmation.take() {
                             let _ = event_tx
                                 .send(AgentEvent::ConfirmationNeeded {
                                     tool_name: name.clone(),
-                                    input: serde_json::to_string_pretty(&input)
-                                        .unwrap_or_default(),
+                                    input: serde_json::to_string_pretty(&input).unwrap_or_default(),
                                 })
                                 .await;
                             // Return - UI will call continue_with_confirmation

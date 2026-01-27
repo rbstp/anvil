@@ -3,8 +3,8 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::process::Stdio;
-use tokio::process::Command;
 use tokio::io::AsyncReadExt;
+use tokio::process::Command;
 
 use super::{ToolImpl, ToolResult};
 
@@ -71,12 +71,12 @@ impl ToolImpl for BashTool {
 
         // Inherit important env vars for DevOps tools
         cmd.env("TERM", "xterm-256color");
-        
+
         let timeout = tokio::time::Duration::from_secs(input.timeout_seconds);
-        
+
         let result = tokio::time::timeout(timeout, async {
             let mut child = cmd.spawn()?;
-            
+
             let mut stdout = String::new();
             let mut stderr = String::new();
 
@@ -95,7 +95,7 @@ impl ToolImpl for BashTool {
         match result {
             Ok(Ok((status, stdout, stderr))) => {
                 let mut output = String::new();
-                
+
                 if !stdout.is_empty() {
                     output.push_str(&stdout);
                 }
@@ -105,7 +105,7 @@ impl ToolImpl for BashTool {
                     }
                     output.push_str(&stderr);
                 }
-                
+
                 if output.is_empty() {
                     output = "(no output)".to_string();
                 }
@@ -121,12 +121,11 @@ impl ToolImpl for BashTool {
                 } else {
                     let code = status.code().unwrap_or(-1);
                     Ok(ToolResult::error(format!(
-                        "Command failed with exit code {}\n{}",
-                        code, output
+                        "Command failed with exit code {code}\n{output}"
                     )))
                 }
             }
-            Ok(Err(e)) => Ok(ToolResult::error(format!("Failed to execute: {}", e))),
+            Ok(Err(e)) => Ok(ToolResult::error(format!("Failed to execute: {e}"))),
             Err(_) => Ok(ToolResult::error(format!(
                 "Command timed out after {} seconds",
                 input.timeout_seconds

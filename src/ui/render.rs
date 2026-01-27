@@ -1,12 +1,13 @@
-use ratatui::layout::{Constraint, Direction, Layout, Rect};
+use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
-use ratatui::text::{Line, Span, Text};
-use ratatui::widgets::{Block, Borders, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState, Wrap};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Block, Borders, Paragraph, Wrap};
 use ratatui::Frame;
 
 use super::syntax;
 
 /// Color palette for the UI
+#[allow(dead_code)] // All fields are part of the theme system
 pub struct Theme {
     pub bg: Color,
     pub fg: Color,
@@ -77,10 +78,7 @@ impl MessageBlock {
             }
             MessageBlock::ToolCall { name, input } => {
                 let mut lines = vec![Line::from(vec![
-                    Span::styled(
-                        "⚙ ",
-                        Style::default().fg(theme.warning),
-                    ),
+                    Span::styled("⚙ ", Style::default().fg(theme.warning)),
                     Span::styled(
                         name.clone(),
                         Style::default()
@@ -88,7 +86,7 @@ impl MessageBlock {
                             .add_modifier(Modifier::BOLD),
                     ),
                 ])];
-                
+
                 // Syntax highlight JSON input
                 let highlighted = syntax::highlight_code(input, "json");
                 for line in highlighted {
@@ -99,7 +97,11 @@ impl MessageBlock {
                 lines.push(Line::from(""));
                 lines
             }
-            MessageBlock::ToolResult { name, output, is_error } => {
+            MessageBlock::ToolResult {
+                name,
+                output,
+                is_error,
+            } => {
                 let (icon, color) = if *is_error {
                     ("✗", theme.error)
                 } else {
@@ -107,11 +109,8 @@ impl MessageBlock {
                 };
 
                 let mut lines = vec![Line::from(vec![
-                    Span::styled(format!("{} ", icon), Style::default().fg(color)),
-                    Span::styled(
-                        format!("{} result", name),
-                        Style::default().fg(color),
-                    ),
+                    Span::styled(format!("{icon} "), Style::default().fg(color)),
+                    Span::styled(format!("{name} result"), Style::default().fg(color)),
                 ])];
 
                 // Detect and highlight output
@@ -132,7 +131,7 @@ impl MessageBlock {
                 } else {
                     for line in output.lines().take(50) {
                         lines.push(Line::from(Span::styled(
-                            format!("  {}", line),
+                            format!("  {line}"),
                             Style::default().fg(if *is_error { color } else { theme.fg }),
                         )));
                     }
@@ -150,7 +149,9 @@ impl MessageBlock {
                 vec![
                     Line::from(Span::styled(
                         text.clone(),
-                        Style::default().fg(theme.muted).add_modifier(Modifier::ITALIC),
+                        Style::default()
+                            .fg(theme.muted)
+                            .add_modifier(Modifier::ITALIC),
                     )),
                     Line::from(""),
                 ]
@@ -222,9 +223,7 @@ fn render_inline_markdown(line: &str) -> Line<'static> {
                 }
                 spans.push(Span::styled(
                     code,
-                    Style::default()
-                        .fg(Color::Cyan)
-                        .bg(Color::Rgb(30, 30, 30)),
+                    Style::default().fg(Color::Cyan).bg(Color::Rgb(30, 30, 30)),
                 ));
             }
             '*' if chars.peek() == Some(&'*') => {
@@ -290,7 +289,7 @@ fn wrap_text(text: &str, width: usize) -> Vec<Line<'static>> {
 /// Detect language from tool output content
 fn detect_output_language(output: &str) -> &'static str {
     let first_line = output.lines().next().unwrap_or("");
-    
+
     // Check for common patterns
     if output.trim_start().starts_with('{') || output.trim_start().starts_with('[') {
         return "json";
@@ -301,7 +300,7 @@ fn detect_output_language(output: &str) -> &'static str {
     if first_line.starts_with("diff ") || first_line.starts_with("---") {
         return "diff";
     }
-    
+
     "txt"
 }
 
@@ -315,7 +314,7 @@ pub fn render_status_bar(
     is_processing: bool,
 ) {
     let theme = Theme::default();
-    
+
     let status = if is_processing {
         vec![
             Span::styled("⏳ ", Style::default().fg(theme.warning)),
@@ -324,38 +323,29 @@ pub fn render_status_bar(
     } else {
         vec![
             Span::styled(
-                format!(" {} msgs ", message_count),
+                format!(" {message_count} msgs "),
                 Style::default().fg(theme.muted),
             ),
             Span::styled("│", Style::default().fg(theme.border)),
             Span::styled(
-                format!(" ↓{} ↑{} tokens ", input_tokens, output_tokens),
+                format!(" ↓{input_tokens} ↑{output_tokens} tokens "),
                 Style::default().fg(theme.muted),
             ),
             Span::styled("│", Style::default().fg(theme.border)),
-            Span::styled(
-                " Ctrl+C: quit ",
-                Style::default().fg(theme.muted),
-            ),
+            Span::styled(" Ctrl+C: quit ", Style::default().fg(theme.muted)),
         ]
     };
 
     let status_line = Line::from(status);
-    let paragraph = Paragraph::new(status_line)
-        .style(Style::default().bg(Color::Rgb(20, 20, 20)));
-    
+    let paragraph = Paragraph::new(status_line).style(Style::default().bg(Color::Rgb(20, 20, 20)));
+
     f.render_widget(paragraph, area);
 }
 
 /// Render confirmation dialog
-pub fn render_confirmation_dialog(
-    f: &mut Frame,
-    area: Rect,
-    tool_name: &str,
-    tool_input: &str,
-) {
+pub fn render_confirmation_dialog(f: &mut Frame, area: Rect, tool_name: &str, tool_input: &str) {
     let theme = Theme::default();
-    
+
     // Center the dialog
     let dialog_width = area.width.min(80);
     let dialog_height = area.height.min(20);
@@ -368,8 +358,10 @@ pub fn render_confirmation_dialog(
 
     let block = Block::default()
         .title(Span::styled(
-            format!(" Execute {}? ", tool_name),
-            Style::default().fg(theme.warning).add_modifier(Modifier::BOLD),
+            format!(" Execute {tool_name}? "),
+            Style::default()
+                .fg(theme.warning)
+                .add_modifier(Modifier::BOLD),
         ))
         .borders(Borders::ALL)
         .border_style(Style::default().fg(theme.warning));
@@ -379,16 +371,30 @@ pub fn render_confirmation_dialog(
     let mut lines: Vec<Line> = syntax::highlight_code(tool_input, "json");
     lines.push(Line::from(""));
     lines.push(Line::from(vec![
-        Span::styled("[y]", Style::default().fg(theme.success).add_modifier(Modifier::BOLD)),
+        Span::styled(
+            "[y]",
+            Style::default()
+                .fg(theme.success)
+                .add_modifier(Modifier::BOLD),
+        ),
         Span::raw(" confirm  "),
-        Span::styled("[n]", Style::default().fg(theme.error).add_modifier(Modifier::BOLD)),
+        Span::styled(
+            "[n]",
+            Style::default()
+                .fg(theme.error)
+                .add_modifier(Modifier::BOLD),
+        ),
         Span::raw(" reject  "),
-        Span::styled("[e]", Style::default().fg(theme.accent).add_modifier(Modifier::BOLD)),
+        Span::styled(
+            "[e]",
+            Style::default()
+                .fg(theme.accent)
+                .add_modifier(Modifier::BOLD),
+        ),
         Span::raw(" edit"),
     ]));
 
-    let paragraph = Paragraph::new(lines)
-        .wrap(Wrap { trim: false });
+    let paragraph = Paragraph::new(lines).wrap(Wrap { trim: false });
 
     f.render_widget(block, dialog_area);
     f.render_widget(paragraph, inner);

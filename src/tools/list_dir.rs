@@ -62,11 +62,17 @@ impl ToolImpl for ListDirTool {
         let path = Path::new(&input.path);
 
         if !path.exists() {
-            return Ok(ToolResult::error(format!("Directory not found: {}", input.path)));
+            return Ok(ToolResult::error(format!(
+                "Directory not found: {}",
+                input.path
+            )));
         }
 
         if !path.is_dir() {
-            return Ok(ToolResult::error(format!("Not a directory: {}", input.path)));
+            return Ok(ToolResult::error(format!(
+                "Not a directory: {}",
+                input.path
+            )));
         }
 
         let mut output = format!("{}/\n", input.path);
@@ -91,11 +97,13 @@ async fn list_recursive(
         return Ok(());
     }
 
-    let mut entries: Vec<_> = fs::read_dir(dir)
-        .await?
-        .filter_map(|e| async { e.ok() })
-        .collect::<Vec<_>>()
-        .await;
+    // Collect entries from the async ReadDir
+    let mut read_dir = fs::read_dir(dir).await?;
+    let mut entries = Vec::new();
+
+    while let Some(entry) = read_dir.next_entry().await? {
+        entries.push(entry);
+    }
 
     // Sort entries: directories first, then alphabetically
     entries.sort_by(|a, b| {
@@ -108,6 +116,7 @@ async fn list_recursive(
         }
     });
 
+    // Filter hidden files if needed
     let entries: Vec<_> = entries
         .into_iter()
         .filter(|e| {
@@ -132,18 +141,25 @@ async fn list_recursive(
                 name.as_str(),
                 "node_modules" | ".git" | "__pycache__" | "target" | ".terraform" | "vendor"
             ) {
-                output.push_str(&format!("{}{}{}/ (skipped)\n", prefix, connector, name));
+                output.push_str(&format!("{prefix}{connector}{name}/ (skipped)\n"));
                 continue;
             }
 
-            output.push_str(&format!("{}{}{}/\n", prefix, connector, name));
+            output.push_str(&format!("{prefix}{connector}{name}/\n"));
             let new_prefix = format!("{}{}   ", prefix, if is_last { " " } else { "│" });
-            Box::pin(list_recursive(&path, &new_prefix, depth - 1, show_hidden, output)).await?;
+            Box::pin(list_recursive(
+                &path,
+                &new_prefix,
+                depth - 1,
+                show_hidden,
+                output,
+            ))
+            .await?;
         } else {
             // Add file size indicator
             let size = entry.metadata().await.map(|m| m.len()).unwrap_or(0);
             let size_str = format_size(size);
-            output.push_str(&format!("{}{}{} ({})\n", prefix, connector, name, size_str));
+            output.push_str(&format!("{prefix}{connector}{name} ({size_str})\n"));
         }
     }
 
@@ -162,35 +178,6 @@ fn format_size(bytes: u64) -> String {
     } else if bytes >= KB {
         format!("{:.1}K", bytes as f64 / KB as f64)
     } else {
-        format!("{}B", bytes)
-    }
-}
-
-// Helper to collect async iterator
-use std::future::Future;
-use std::pin::Pin;
-
-trait AsyncIteratorExt: Sized {
-    fn collect<B: Default + Extend<Self::Item>>(self) -> Pin<Box<dyn Future<Output = B> + Send>>
-    where
-        Self: futures::Stream + Send + 'static,
-        Self::Item: Send;
-}
-
-impl<T> AsyncIteratorExt for T
-where
-    T: futures::Stream + Send + 'static,
-    T::Item: Send,
-{
-    fn collect<B: Default + Extend<Self::Item>>(self) -> Pin<Box<dyn Future<Output = B> + Send>> {
-        use futures::StreamExt;
-        Box::pin(async move {
-            let mut collection = B::default();
-            futures::pin_mut!(self);
-            while let Some(item) = self.next().await {
-                collection.extend(std::iter::once(item));
-            }
-            collection
-        })
+        format!("{bytes}B")
     }
 }

@@ -83,9 +83,7 @@ impl AnthropicClient {
 
                         match serde_json::from_str::<StreamEvent>(&msg.data) {
                             Ok(stream_event) => {
-                                if let Some(emit) =
-                                    response_builder.process_event(stream_event)
-                                {
+                                if let Some(emit) = response_builder.process_event(stream_event) {
                                     if tx.send(emit).await.is_err() {
                                         break;
                                     }
@@ -141,13 +139,10 @@ impl AnthropicClient {
         if !response.status().is_success() {
             let status = response.status();
             let body = response.text().await.unwrap_or_default();
-            anyhow::bail!("API error {}: {}", status, body);
+            anyhow::bail!("API error {status}: {body}");
         }
 
-        response
-            .json()
-            .await
-            .context("Failed to parse response")
+        response.json().await.context("Failed to parse response")
     }
 }
 

@@ -11,13 +11,15 @@ use ratatui::backend::CrosstermBackend;
 use ratatui::layout::{Constraint, Direction, Layout};
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState, Wrap};
+use ratatui::widgets::{
+    Block, Borders, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState, Wrap,
+};
 use ratatui::Terminal;
 use tokio::sync::mpsc;
-use tui_textarea::{Input, Key, TextArea};
+use tui_textarea::{Input, TextArea};
 
-use crate::agent::{Agent, AgentEvent};
 use super::render::{self, MessageBlock, Theme};
+use crate::agent::{Agent, AgentEvent};
 
 enum AppState {
     Idle,
@@ -55,7 +57,7 @@ impl<'a> App<'a> {
         Self {
             agent,
             messages: vec![MessageBlock::System(
-                "Welcome to Forge. Type your message and press Enter to send.".to_string(),
+                "Welcome to Anvil. Type your message and press Enter to send.".to_string(),
             )],
             input,
             scroll: 0,
@@ -68,7 +70,10 @@ impl<'a> App<'a> {
     }
 
     fn scroll_down(&mut self, amount: usize) {
-        self.scroll = self.scroll.saturating_add(amount).min(self.total_lines.saturating_sub(10));
+        self.scroll = self
+            .scroll
+            .saturating_add(amount)
+            .min(self.total_lines.saturating_sub(10));
     }
 
     fn scroll_up(&mut self, amount: usize) {
@@ -97,15 +102,9 @@ pub async fn run_tui(agent: Agent, initial_prompt: Option<String>) -> Result<()>
     if let Some(prompt) = initial_prompt {
         app.messages.push(MessageBlock::User(prompt.clone()));
         app.state = AppState::Processing;
-        
-        let tx = event_tx.clone();
-        let prompt_clone = prompt;
-        tokio::spawn(async move {
-            // We'll handle this in the main loop
-        });
 
         // Start the agent
-        app.agent.run_streaming(&prompt_clone, event_tx.clone()).await?;
+        app.agent.run_streaming(&prompt, event_tx.clone()).await?;
     }
 
     let result = run_app(&mut terminal, &mut app, event_tx, &mut event_rx).await;
@@ -132,9 +131,9 @@ async fn run_app(
             let chunks = Layout::default()
                 .direction(Direction::Vertical)
                 .constraints([
-                    Constraint::Min(1),      // Messages
-                    Constraint::Length(1),   // Status bar
-                    Constraint::Length(3),   // Input
+                    Constraint::Min(1),    // Messages
+                    Constraint::Length(1), // Status bar
+                    Constraint::Length(3), // Input
                 ])
                 .split(f.area());
 
@@ -147,7 +146,7 @@ async fn run_app(
             // Add streaming text if any
             if !app.current_streaming_text.is_empty() {
                 all_lines.push(Line::from(Span::styled(
-                    "Forge",
+                    "Anvil",
                     Style::default()
                         .fg(theme.success)
                         .add_modifier(ratatui::style::Modifier::BOLD),
@@ -156,7 +155,10 @@ async fn run_app(
                     all_lines.push(Line::from(line.to_string()));
                 }
                 // Add cursor
-                all_lines.push(Line::from(Span::styled("▌", Style::default().fg(theme.accent))));
+                all_lines.push(Line::from(Span::styled(
+                    "▌",
+                    Style::default().fg(theme.accent),
+                )));
             }
 
             app.total_lines = all_lines.len();
@@ -164,7 +166,7 @@ async fn run_app(
             let messages_block = Block::default()
                 .borders(Borders::ALL)
                 .border_style(Style::default().fg(theme.border))
-                .title(" Forge ");
+                .title(" Anvil ");
 
             let inner_height = chunks[0].height.saturating_sub(2) as usize;
             let visible_lines: Vec<Line> = all_lines
@@ -182,8 +184,7 @@ async fn run_app(
             // Scrollbar
             if app.total_lines > inner_height {
                 let scrollbar = Scrollbar::new(ScrollbarOrientation::VerticalRight);
-                let mut scrollbar_state = ScrollbarState::new(app.total_lines)
-                    .position(app.scroll);
+                let mut scrollbar_state = ScrollbarState::new(app.total_lines).position(app.scroll);
                 f.render_stateful_widget(scrollbar, chunks[0], &mut scrollbar_state);
             }
 
@@ -198,10 +199,15 @@ async fn run_app(
             );
 
             // Input area
-            f.render_widget(app.input.widget(), chunks[2]);
+            f.render_widget(&app.input, chunks[2]);
 
             // Confirmation dialog overlay
-            if let AppState::WaitingConfirmation { tool_name, tool_input, .. } = &app.state {
+            if let AppState::WaitingConfirmation {
+                tool_name,
+                tool_input,
+                ..
+            } = &app.state
+            {
                 let input_str = serde_json::to_string_pretty(tool_input).unwrap_or_default();
                 render::render_confirmation_dialog(f, f.area(), tool_name, &input_str);
             }
@@ -261,7 +267,7 @@ async fn run_app(
                                                 .border_style(Style::default().fg(Color::DarkGray))
                                                 .title(" Message "),
                                         );
-                                        
+
                                         // Handle special commands
                                         if prompt == "/clear" {
                                             app.messages.clear();
@@ -341,7 +347,7 @@ async fn run_app(
                         app.scroll_to_bottom();
                     }
                     AgentEvent::Error(e) => {
-                        app.messages.push(MessageBlock::System(format!("Error: {}", e)));
+                        app.messages.push(MessageBlock::System(format!("Error: {e}")));
                         app.state = AppState::Idle;
                     }
                     AgentEvent::Usage { input_tokens, output_tokens } => {

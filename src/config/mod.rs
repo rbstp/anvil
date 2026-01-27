@@ -49,7 +49,7 @@ impl Default for ThemeConfig {
 }
 
 impl Config {
-    /// Load config from default location (~/.config/forge/config.toml)
+    /// Load config from default location (~/.config/anvil/config.toml)
     pub fn load() -> Result<Self> {
         let path = Self::default_path();
 
@@ -63,6 +63,7 @@ impl Config {
     }
 
     /// Save config to default location
+    #[allow(dead_code)] // Will be used for config persistence
     pub fn save(&self) -> Result<()> {
         let path = Self::default_path();
 
@@ -78,7 +79,7 @@ impl Config {
     fn default_path() -> PathBuf {
         dirs::config_dir()
             .unwrap_or_else(|| PathBuf::from("."))
-            .join("forge")
+            .join("anvil")
             .join("config.toml")
     }
 }

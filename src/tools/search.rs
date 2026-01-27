@@ -3,8 +3,8 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::process::Stdio;
-use tokio::process::Command;
 use tokio::io::AsyncReadExt;
+use tokio::process::Command;
 
 use super::{ToolImpl, ToolResult};
 
@@ -103,9 +103,7 @@ impl ToolImpl for SearchTool {
         } else {
             // Fallback to grep
             let mut c = Command::new("grep");
-            c.arg("-r")
-                .arg("-n")
-                .arg("--color=never");
+            c.arg("-r").arg("-n").arg("--color=never");
 
             if !input.case_sensitive {
                 c.arg("-i");

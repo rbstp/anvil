@@ -4,7 +4,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 use serde_json::Value;
 
-use super::{ToolImpl, ToolResult, BashTool, ReadFileTool, WriteFileTool, ListDirTool, SearchTool};
+use super::{BashTool, ListDirTool, ReadFileTool, SearchTool, ToolImpl, ToolResult, WriteFileTool};
 use crate::api::Tool;
 
 pub struct ToolRegistry {
@@ -21,13 +21,13 @@ impl ToolRegistry {
     /// Create registry with default DevOps-focused tools
     pub fn new_with_defaults() -> Self {
         let mut registry = Self::new();
-        
+
         registry.register(BashTool);
         registry.register(ReadFileTool);
         registry.register(WriteFileTool);
         registry.register(ListDirTool);
         registry.register(SearchTool);
-        
+
         registry
     }
 
@@ -44,10 +44,8 @@ impl ToolRegistry {
     }
 
     pub async fn execute(&self, name: &str, input: Value) -> Result<ToolResult> {
-        let tool = self
-            .get(name)
-            .context(format!("Unknown tool: {}", name))?;
-        
+        let tool = self.get(name).context(format!("Unknown tool: {name}"))?;
+
         tool.execute(input).await
     }
 

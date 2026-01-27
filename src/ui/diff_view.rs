@@ -4,6 +4,7 @@ use similar::{ChangeTag, TextDiff};
 
 /// Style for diff lines
 #[derive(Clone, Copy)]
+#[allow(dead_code)] // Will be used for rich diff display in TUI
 pub struct DiffStyles {
     pub added_line: Style,
     pub removed_line: Style,
@@ -37,6 +38,7 @@ impl Default for DiffStyles {
 }
 
 /// Generate styled diff lines for display in TUI
+#[allow(dead_code)] // Will be used for rich diff rendering
 pub fn render_diff(old: &str, new: &str, context_lines: usize) -> Vec<Line<'static>> {
     let diff = TextDiff::from_lines(old, new);
     let styles = DiffStyles::default();
@@ -59,30 +61,27 @@ pub fn render_diff(old: &str, new: &str, context_lines: usize) -> Vec<Line<'stat
         // Hunk header
         let first_op = group.first().unwrap();
         let last_op = group.last().unwrap();
-        
+
         let old_start = first_op.old_range().start + 1;
         let old_count = last_op.old_range().end - first_op.old_range().start;
         let new_start = first_op.new_range().start + 1;
         let new_count = last_op.new_range().end - first_op.new_range().start;
 
         lines.push(Line::from(Span::styled(
-            format!(
-                "@@ -{},{} +{},{} @@",
-                old_start, old_count, new_start, new_count
-            ),
+            format!("@@ -{old_start},{old_count} +{new_start},{new_count} @@"),
             styles.hunk_header,
         )));
 
         for op in group {
-            for change in diff.iter_inline_changes(&op) {
-                let (sign, line_style, highlight_style) = match change.tag() {
-                    ChangeTag::Delete => ("-", styles.removed_line, styles.removed_highlight),
-                    ChangeTag::Insert => ("+", styles.added_line, styles.added_highlight),
-                    ChangeTag::Equal => (" ", styles.context_line, styles.context_line),
+            for change in diff.iter_changes(&op) {
+                let (sign, line_style) = match change.tag() {
+                    ChangeTag::Delete => ("-", styles.removed_line),
+                    ChangeTag::Insert => ("+", styles.added_line),
+                    ChangeTag::Equal => (" ", styles.context_line),
                 };
 
                 let mut spans = Vec::new();
-                
+
                 // Line number
                 let line_num = match change.tag() {
                     ChangeTag::Delete => {
@@ -100,7 +99,7 @@ pub fn render_diff(old: &str, new: &str, context_lines: usize) -> Vec<Line<'stat
                         let n = new_line;
                         old_line += 1;
                         new_line += 1;
-                        format!("{:>4} {:>4} ", o, n)
+                        format!("{o:>4} {n:>4} ")
                     }
                 };
                 spans.push(Span::styled(line_num, styles.line_number));
@@ -108,11 +107,8 @@ pub fn render_diff(old: &str, new: &str, context_lines: usize) -> Vec<Line<'stat
                 // Sign
                 spans.push(Span::styled(sign.to_string(), line_style));
 
-                // Content with inline highlights
-                for (emphasized, value) in change.iter_strings_lossy() {
-                    let style = if emphasized { highlight_style } else { line_style };
-                    spans.push(Span::styled(value.to_string(), style));
-                }
+                // Content
+                spans.push(Span::styled(change.value().to_string(), line_style));
 
                 lines.push(Line::from(spans));
 
@@ -131,6 +127,7 @@ pub fn render_diff(old: &str, new: &str, context_lines: usize) -> Vec<Line<'stat
 }
 
 /// A simpler unified diff for tool output
+#[allow(dead_code)] // Will be used for diff output in tools
 pub fn simple_unified_diff(old: &str, new: &str) -> String {
     let diff = TextDiff::from_lines(old, new);
     let mut output = String::new();
@@ -150,7 +147,7 @@ pub fn simple_unified_diff(old: &str, new: &str) -> String {
         ));
 
         for op in group {
-            for change in diff.iter_inline_changes(&op) {
+            for change in diff.iter_changes(&op) {
                 let sign = match change.tag() {
                     ChangeTag::Delete => "-",
                     ChangeTag::Insert => "+",
@@ -158,9 +155,7 @@ pub fn simple_unified_diff(old: &str, new: &str) -> String {
                 };
 
                 output.push_str(sign);
-                for (_, value) in change.iter_strings_lossy() {
-                    output.push_str(&value);
-                }
+                output.push_str(change.value());
                 if change.missing_newline() {
                     output.push_str("\n\\ No newline at end of file");
                 }

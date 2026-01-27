@@ -10,9 +10,7 @@ impl Message {
     pub fn user(text: impl Into<String>) -> Self {
         Self {
             role: Role::User,
-            content: vec![ContentBlock::Text {
-                text: text.into(),
-            }],
+            content: vec![ContentBlock::Text { text: text.into() }],
         }
     }
 
@@ -100,6 +98,7 @@ pub struct Tool {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[allow(dead_code)] // Fields used by API, may not all be read in code
 pub struct MessagesResponse {
     pub id: String,
     pub content: Vec<ContentBlock>,
@@ -125,19 +124,23 @@ pub struct Usage {
 // Streaming event types
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[allow(dead_code)] // Variants required for API deserialization
 pub enum StreamEvent {
     MessageStart {
         message: MessageStartData,
     },
     ContentBlockStart {
+        #[allow(dead_code)]
         index: usize,
         content_block: ContentBlockStartData,
     },
     ContentBlockDelta {
+        #[allow(dead_code)]
         index: usize,
         delta: DeltaData,
     },
     ContentBlockStop {
+        #[allow(dead_code)]
         index: usize,
     },
     MessageDelta {
@@ -177,6 +180,7 @@ pub struct MessageDeltaData {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[allow(dead_code)] // Fields used by API
 pub struct ApiError {
     #[serde(rename = "type")]
     pub error_type: String,

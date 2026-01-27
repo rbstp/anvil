@@ -1,3 +1,3 @@
 mod loop_runner;
 
-pub use loop_runner::Agent;
+pub use loop_runner::{Agent, AgentEvent};
