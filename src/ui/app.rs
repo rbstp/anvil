@@ -741,14 +741,46 @@ async fn run_app(
                                                         let summary = app.agent.hammers().format_summary();
                                                         app.messages.push(MessageBlock::System(summary));
                                                     }
-                                                    HammerAction::New { name, task } => {
-                                                        match app.agent.hammers_mut().create(&name, &task) {
-                                                            Ok(hammer) => {
+                                                    HammerAction::New { name, task, task_id } => {
+                                                        // If task_id provided, verify the task exists
+                                                        let valid_task = if let Some(ref tid) = task_id {
+                                                            if app.agent.tasks().get(tid).is_some() {
+                                                                true
+                                                            } else {
                                                                 app.messages.push(MessageBlock::System(
-                                                                    format!("Created hammer '{}' for task: {}\n\n\
+                                                                    format!("Task '{tid}' not found. Creating hammer without task link.")
+                                                                ));
+                                                                false
+                                                            }
+                                                        } else {
+                                                            false
+                                                        };
+                                                        
+                                                        let linked_task_id = if valid_task { task_id.clone() } else { None };
+                                                        
+                                                        match app.agent.hammers_mut().create_with_task_link(&name, &task, linked_task_id.clone()) {
+                                                            Ok(hammer) => {
+                                                                // Clone values we need for the message
+                                                                let hammer_name = hammer.name.clone();
+                                                                let hammer_task = hammer.task.clone();
+                                                                
+                                                                // If linked to a task, also update the task
+                                                                if let Some(ref tid) = linked_task_id {
+                                                                    if let Some(task_obj) = app.agent.tasks_mut().get_mut(tid) {
+                                                                        task_obj.assign(&name);
+                                                                    }
+                                                                    let _ = app.agent.save_tasks();
+                                                                }
+                                                                
+                                                                let link_msg = if linked_task_id.is_some() {
+                                                                    "\nLinked to task - task status updated to 'in progress'."
+                                                                } else {
+                                                                    ""
+                                                                };
+                                                                app.messages.push(MessageBlock::System(
+                                                                    format!("Created hammer '{hammer_name}' for task: {hammer_task}\n\n\
                                                                     Note: Hammer execution is not yet implemented.\n\
-                                                                    The hammer system is currently available for planning purposes.", 
-                                                                    hammer.name, hammer.task)
+                                                                    The hammer system is currently available for planning purposes.{link_msg}")
                                                                 ));
                                                             }
                                                             Err(e) => {
@@ -834,22 +866,53 @@ async fn run_app(
                                                             }
                                                         }
                                                     }
+                                                    HammerAction::Link { name, task_id } => {
+                                                        // Verify task exists
+                                                        let task_exists = app.agent.tasks().get(&task_id).is_some();
+                                                        if !task_exists {
+                                                            app.messages.push(MessageBlock::System(
+                                                                format!("Task '{task_id}' not found.")
+                                                            ));
+                                                        } else {
+                                                            // Link hammer to task
+                                                            match app.agent.hammers_mut().link_to_task(&name, &task_id) {
+                                                                Ok(()) => {
+                                                                    // Also update the task to show it's assigned
+                                                                    if let Some(task) = app.agent.tasks_mut().get_mut(&task_id) {
+                                                                        task.assign(&name);
+                                                                    }
+                                                                    let _ = app.agent.save_tasks();
+                                                                    app.messages.push(MessageBlock::System(
+                                                                        format!("Linked hammer '{name}' to task '{task_id}'")
+                                                                    ));
+                                                                }
+                                                                Err(e) => {
+                                                                    app.messages.push(MessageBlock::System(
+                                                                        format!("Error: {e}")
+                                                                    ));
+                                                                }
+                                                            }
+                                                        }
+                                                    }
                                                     HammerAction::Help => {
                                                         app.messages.push(MessageBlock::System(
-                                                            "🔨 Hammers (Subagents) Help\n\n\
+                                                            "Hammers (Subagents) Help\n\n\
                                                             Hammers are named subagents that can work on tasks independently.\n\n\
                                                             Commands:\n\
                                                             /hammer                   - List all hammers\n\
                                                             /hammer new <n> <task>    - Create new hammer\n\
+                                                            /hammer new <n> --task <id> <task> - Create linked hammer\n\
                                                             /hammer <name>            - View hammer output\n\
                                                             /hammer approve <name>    - Approve pending action\n\
                                                             /hammer cancel <name>     - Cancel hammer\n\
                                                             /hammer pause <name>      - Pause hammer\n\
                                                             /hammer resume <name>     - Resume hammer\n\
+                                                            /hammer link <n> <task>   - Link hammer to task\n\
                                                             /hammer remove <name>     - Remove completed hammer\n\n\
                                                             Examples:\n\
                                                             /hammer new fixer \"Fix all test failures\"\n\
-                                                            /hammer new reviewer \"Review PR #123\"\n\
+                                                            /hammer new fixer --task abc123 \"Fix the bug\"\n\
+                                                            /hammer link fixer abc123\n\
                                                             /hammer fixer".to_string()
                                                         ));
                                                     }

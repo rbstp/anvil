@@ -73,6 +73,8 @@ pub struct Hammer {
     pub updated_at: DateTime<Utc>,
     /// Working directory for this hammer
     pub working_dir: Option<String>,
+    /// Linked task ID (from the task list)
+    pub task_id: Option<String>,
 }
 
 /// An output entry from a hammer
@@ -115,7 +117,31 @@ impl Hammer {
             created_at: now,
             updated_at: now,
             working_dir: None,
+            task_id: None,
         }
+    }
+
+    /// Link this hammer to a task from the task list
+    pub fn with_task_id(mut self, task_id: impl Into<String>) -> Self {
+        self.task_id = Some(task_id.into());
+        self
+    }
+
+    /// Get the linked task ID (if any)
+    pub fn linked_task(&self) -> Option<&str> {
+        self.task_id.as_deref()
+    }
+
+    /// Set the linked task ID
+    pub fn link_task(&mut self, task_id: impl Into<String>) {
+        self.task_id = Some(task_id.into());
+        self.updated_at = Utc::now();
+    }
+
+    /// Unlink from task
+    pub fn unlink_task(&mut self) {
+        self.task_id = None;
+        self.updated_at = Utc::now();
     }
 
     /// Set the model for this hammer
@@ -275,6 +301,12 @@ impl Hammer {
             output.push_str(&format!("  Model: {model}\n"));
         }
 
+        if let Some(task_id) = &self.task_id {
+            // Show short task ID (first 6 chars)
+            let short_id = if task_id.len() >= 6 { &task_id[..6] } else { task_id };
+            output.push_str(&format!("  Linked Task: {short_id}\n"));
+        }
+
         if !self.output.is_empty() {
             output.push_str("\n  Recent output:\n");
             // Show last 5 entries
@@ -323,6 +355,16 @@ impl HammerManager {
 
     /// Create and add a new hammer
     pub fn create(&mut self, name: impl Into<String>, task: impl Into<String>) -> Result<&Hammer, String> {
+        self.create_with_task_link(name, task, None)
+    }
+
+    /// Create and add a new hammer, optionally linked to a task
+    pub fn create_with_task_link(
+        &mut self, 
+        name: impl Into<String>, 
+        task: impl Into<String>,
+        task_id: Option<String>,
+    ) -> Result<&Hammer, String> {
         let name = name.into();
         
         // Check for duplicate name
@@ -330,7 +372,10 @@ impl HammerManager {
             return Err(format!("Hammer with name '{name}' already exists"));
         }
 
-        let hammer = Hammer::new(&name, task);
+        let mut hammer = Hammer::new(&name, task);
+        if let Some(tid) = task_id {
+            hammer.task_id = Some(tid);
+        }
         let id = hammer.id.clone();
         
         self.name_to_id.insert(name, id.clone());
@@ -444,6 +489,26 @@ impl HammerManager {
         (running, waiting, done)
     }
 
+    /// Get hammer linked to a specific task
+    pub fn by_task(&self, task_id: &str) -> Option<&Hammer> {
+        self.hammers.values().find(|h| h.task_id.as_deref() == Some(task_id))
+    }
+
+    /// Get mutable hammer linked to a specific task
+    pub fn by_task_mut(&mut self, task_id: &str) -> Option<&mut Hammer> {
+        self.hammers.values_mut().find(|h| h.task_id.as_deref() == Some(task_id))
+    }
+
+    /// Link an existing hammer to a task
+    pub fn link_to_task(&mut self, hammer_name: &str, task_id: &str) -> Result<(), String> {
+        if let Some(hammer) = self.get_mut(hammer_name) {
+            hammer.link_task(task_id);
+            Ok(())
+        } else {
+            Err(format!("Hammer '{hammer_name}' not found"))
+        }
+    }
+
     /// Format a summary of all hammers
     pub fn format_summary(&self) -> String {
         let hammers = self.list();
@@ -457,11 +522,18 @@ impl HammerManager {
         output.push_str("Hammers:\n\n");
 
         for hammer in hammers {
+            let task_link = hammer.task_id.as_ref()
+                .map(|id| {
+                    let short_id = if id.len() >= 6 { &id[..6] } else { id };
+                    format!(" [task:{short_id}]")
+                })
+                .unwrap_or_default();
             output.push_str(&format!(
-                "  {} {} [{}] - {}\n",
+                "  {} {} [{}]{} - {}\n",
                 hammer.status_indicator(),
                 hammer.name,
                 hammer.status,
+                task_link,
                 if hammer.task.len() > 50 {
                     format!("{}...", &hammer.task[..50])
                 } else {
@@ -597,5 +669,76 @@ mod tests {
         assert!(formatted.contains("formatter"));
         assert!(formatted.contains("running"));
         assert!(formatted.contains("format code"));
+    }
+
+    #[test]
+    fn test_hammer_task_link() {
+        let mut hammer = Hammer::new("fixer", "fix bugs");
+        assert!(hammer.task_id.is_none());
+        
+        hammer.link_task("task-123");
+        assert_eq!(hammer.task_id, Some("task-123".to_string()));
+        assert_eq!(hammer.linked_task(), Some("task-123"));
+        
+        hammer.unlink_task();
+        assert!(hammer.task_id.is_none());
+    }
+
+    #[test]
+    fn test_hammer_with_task_id() {
+        let hammer = Hammer::new("fixer", "fix bugs")
+            .with_task_id("task-abc");
+        
+        assert_eq!(hammer.task_id, Some("task-abc".to_string()));
+    }
+
+    #[test]
+    fn test_hammer_manager_create_with_task() {
+        let mut manager = HammerManager::new();
+        
+        let result = manager.create_with_task_link("linked-hammer", "do task", Some("task-xyz".to_string()));
+        assert!(result.is_ok());
+        
+        let hammer = manager.get("linked-hammer").unwrap();
+        assert_eq!(hammer.task_id, Some("task-xyz".to_string()));
+    }
+
+    #[test]
+    fn test_hammer_manager_by_task() {
+        let mut manager = HammerManager::new();
+        manager.create_with_task_link("h1", "task 1", Some("task-1".to_string())).unwrap();
+        manager.create_with_task_link("h2", "task 2", Some("task-2".to_string())).unwrap();
+        manager.create("h3", "task 3").unwrap(); // No task link
+        
+        assert!(manager.by_task("task-1").is_some());
+        assert_eq!(manager.by_task("task-1").unwrap().name, "h1");
+        assert!(manager.by_task("task-2").is_some());
+        assert!(manager.by_task("task-3").is_none()); // No hammer linked to this task
+    }
+
+    #[test]
+    fn test_hammer_manager_link_to_task() {
+        let mut manager = HammerManager::new();
+        manager.create("my-hammer", "some task").unwrap();
+        
+        // Link existing hammer to a task
+        let result = manager.link_to_task("my-hammer", "new-task-id");
+        assert!(result.is_ok());
+        
+        let hammer = manager.get("my-hammer").unwrap();
+        assert_eq!(hammer.task_id, Some("new-task-id".to_string()));
+        
+        // Non-existent hammer should fail
+        let result = manager.link_to_task("nonexistent", "task");
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_hammer_format_with_task() {
+        let mut hammer = Hammer::new("linked", "linked task");
+        hammer.link_task("abcdef123456");
+        
+        let formatted = hammer.format();
+        assert!(formatted.contains("Linked Task: abcdef"));
     }
 }

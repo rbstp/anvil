@@ -79,7 +79,7 @@ pub enum HammerAction {
     /// List all hammers
     List,
     /// Create a new hammer
-    New { name: String, task: String },
+    New { name: String, task: String, task_id: Option<String> },
     /// View a specific hammer's output
     View { name: String },
     /// Approve a pending tool execution
@@ -92,6 +92,8 @@ pub enum HammerAction {
     Resume { name: String },
     /// Remove a completed/failed hammer
     Remove { name: String },
+    /// Link a hammer to a task
+    Link { name: String, task_id: String },
     /// Show hammer help
     Help,
 }
@@ -242,14 +244,39 @@ impl CommandPalette {
                 let action = match subcommand.as_str() {
                     "" | "list" | "ls" => HammerAction::List,
                     "new" | "create" => {
-                        // Parse: /hammer new <name> <task>
-                        let task_parts: Vec<&str> = subargs.splitn(2, ' ').collect();
+                        // Parse: /hammer new <name> [--task <id>] <task description>
+                        // Check for --task flag
+                        let (task_id, remaining) = if subargs.contains("--task") || subargs.contains("-t") {
+                            // Extract task ID
+                            let flag_pos = subargs.find("--task").or_else(|| subargs.find("-t"));
+                            if let Some(pos) = flag_pos {
+                                let after_flag = &subargs[pos..];
+                                let words: Vec<&str> = after_flag.split_whitespace().collect();
+                                if words.len() >= 2 {
+                                    let task_id = words[1].to_string();
+                                    // Reconstruct remaining string without the flag and task_id
+                                    let before_flag = subargs[..pos].trim();
+                                    let after_task_id = words[2..].join(" ");
+                                    let remaining = format!("{before_flag} {after_task_id}").trim().to_string();
+                                    (Some(task_id), remaining)
+                                } else {
+                                    bail!("Usage: /hammer new <name> --task <task_id> <description>");
+                                }
+                            } else {
+                                (None, subargs.to_string())
+                            }
+                        } else {
+                            (None, subargs.to_string())
+                        };
+                        
+                        let task_parts: Vec<&str> = remaining.splitn(2, ' ').collect();
                         if task_parts.len() < 2 || task_parts[0].is_empty() || task_parts[1].is_empty() {
-                            bail!("Usage: /hammer new <name> <task>");
+                            bail!("Usage: /hammer new <name> <task>\n       /hammer new <name> --task <task_id> <description>");
                         }
                         HammerAction::New {
                             name: task_parts[0].to_string(),
                             task: task_parts[1].to_string(),
+                            task_id,
                         }
                     }
                     "view" | "show" | "output" => {
@@ -287,6 +314,17 @@ impl CommandPalette {
                             bail!("Usage: /hammer remove <name>");
                         }
                         HammerAction::Remove { name: subargs.to_string() }
+                    }
+                    "link" => {
+                        // Parse: /hammer link <name> <task_id>
+                        let link_parts: Vec<&str> = subargs.splitn(2, ' ').collect();
+                        if link_parts.len() < 2 || link_parts[0].is_empty() || link_parts[1].is_empty() {
+                            bail!("Usage: /hammer link <name> <task_id>");
+                        }
+                        HammerAction::Link {
+                            name: link_parts[0].to_string(),
+                            task_id: link_parts[1].to_string(),
+                        }
                     }
                     "help" | "?" => HammerAction::Help,
                     // If not a subcommand, treat as viewing a hammer
@@ -461,11 +499,13 @@ Plan Mode
 Hammers (Subagents)
   /hammer                List all hammers
   /hammer new <n> <task> Create new hammer with name and task
+  /hammer new <n> --task <id> <task>  Create hammer linked to a task
   /hammer <name>         View hammer output
   /hammer approve <name> Approve pending tool execution
   /hammer cancel <name>  Cancel a running hammer
   /hammer pause <name>   Pause a hammer
   /hammer resume <name>  Resume a paused hammer
+  /hammer link <n> <id>  Link hammer to a task
   /hammer remove <name>  Remove a completed hammer
 
 Tasks
@@ -495,6 +535,8 @@ Examples:
   /model opus               Switch to Opus model
   /plan                     Enable plan mode before complex task
   /hammer new fixer "Fix all test failures"  Create hammer
+  /hammer new fixer --task abc123 "Fix it"   Create linked hammer
+  /hammer link fixer abc123   Link existing hammer to task
   /hammer fixer             View hammer output
   /task add "Review PR"     Create a task
   /task abc123 done         Mark task as done
