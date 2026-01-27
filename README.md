@@ -91,11 +91,13 @@ anvil -m claude-opus-4-20250514
 |---------|-------------|
 | `/hammer` | List all hammers |
 | `/hammer new <n> <task>` | Create new hammer with name and task |
+| `/hammer new <n> --task <id> <task>` | Create hammer linked to a task |
 | `/hammer <name>` | View hammer output |
 | `/hammer approve <name>` | Approve pending tool execution |
 | `/hammer cancel <name>` | Cancel a running hammer |
 | `/hammer pause <name>` | Pause a hammer |
 | `/hammer resume <name>` | Resume a paused hammer |
+| `/hammer link <n> <id>` | Link hammer to a task |
 | `/hammer remove <name>` | Remove a completed hammer |
 
 ### Tasks
@@ -199,6 +201,7 @@ These files are prepended to the system prompt, giving Claude context about your
 - **terraform**: Plan/apply with state inspection
 - **docker**: Container and image management
 - **git**: Enhanced git operations with safety checks
+- **az**: Azure CLI wrapper with resource management
 
 ## Architecture
 
@@ -226,7 +229,8 @@ anvil/
 │   │   ├── kubernetes/   # kubectl
 │   │   ├── terraform/    # terraform
 │   │   ├── docker/       # docker
-│   │   └── git/          # git
+│   │   ├── git/          # git
+│   │   └── azure/        # az (Azure CLI)
 │   ├── ui/               # TUI components
 │   │   ├── app.rs        # Main event loop
 │   │   ├── render.rs     # Widget rendering

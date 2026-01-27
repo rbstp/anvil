@@ -18,10 +18,10 @@ The name "Anvil" reflects the tool's purpose: a solid foundation where infrastru
 | Sprint 2: DevOps Tools | ✅ Complete | 100% |
 | Sprint 3: Agent Intelligence | ✅ Complete | 100% |
 | Sprint 4: TUI Polish | ✅ Complete | 90% (split view pending) |
-| Sprint 5: Cloud & Model Features | ✅ Complete | 80% (cloud wrappers pending) |
-| Sprint 6: Advanced Features | ✅ Complete | 90% (background execution pending) |
+| Sprint 5: Cloud & Model Features | ✅ Complete | 90% (AWS/GCP pending) |
+| Sprint 6: Advanced Features | ✅ Complete | 95% (background execution pending) |
 
-**Total Tests**: 100 passing | **Clippy**: Clean
+**Total Tests**: 111 passing | **Clippy**: Clean
 
 ---
 
@@ -68,11 +68,9 @@ anvil/
 │   │   ├── docker/            # Container tools
 │   │   │   ├── mod.rs
 │   │   │   └── operations.rs  ✅
-│   │   └── cloud/             # Cloud provider tools (pending)
-│   │       ├── mod.rs
-│   │       ├── azure.rs
-│   │       ├── aws.rs
-│   │       └── gcp.rs
+│   │   └── azure/             # Azure CLI tools
+│   │       ├── mod.rs         ✅
+│   │       └── operations.rs  ✅
 │   ├── ui/
 │   │   ├── mod.rs
 │   │   ├── app.rs             # Main TUI application ✅
@@ -153,9 +151,9 @@ Core loop implemented with:
 - Container management
 - Image operations
 
-### 3.5 Cloud Provider Tools ⏳ PENDING
+### 3.5 Cloud Provider Tools ⏳ PARTIAL
 
-Deferred to Sprint 5.
+Azure CLI wrapper complete. AWS and GCP pending.
 
 ---
 
@@ -335,9 +333,15 @@ Behavior:
 4. Show indicator in status bar when project instructions are active
 5. `/instructions` command to view current instructions
 
-### 5.3 Cloud Provider Tools ⏳ PENDING
+### 5.3 Cloud Provider Tools ⏳ PARTIAL
 
-Azure, AWS, and GCP CLI wrappers deferred to future sprint.
+Azure CLI wrapper complete with:
+- Support for all major Azure resource types (VMs, AKS, ACR, Storage, KeyVault, etc.)
+- Production resource group warnings
+- Dangerous pattern detection
+- JMESPath query support
+
+AWS and GCP CLI wrappers pending.
 
 ---
 
@@ -392,6 +396,7 @@ struct Hammer {
     id: String,
     name: String,
     task: String,
+    task_id: Option<String>,  // Link to task list
     status: HammerStatus,
     model: Model,
     context: Vec<Message>,
@@ -409,10 +414,17 @@ enum HammerStatus {
 
 Features:
 - `/hammer new <name> <task>` - Create new hammer
+- `/hammer new <name> --task <id> <task>` - Create hammer linked to a task
 - `/hammer list` - Show all hammers
 - `/hammer <name>` - View hammer output
 - `/hammer approve <name>` - Approve pending action
 - `/hammer cancel <name>` - Cancel hammer
+- `/hammer link <name> <task_id>` - Link hammer to task
+
+Hammer-Task Integration:
+- Hammers can be linked to tasks from the task list
+- When linked, task status updates to 'in progress (hammer_name)'
+- Display linked task info in hammer output
 
 Hammers can:
 - Run in background (async)
@@ -496,29 +508,30 @@ Full background hammer execution deferred to future sprint.
 ### Sprint 2: DevOps Tools ✅ COMPLETE
 ### Sprint 3: Agent Intelligence ✅ COMPLETE
 ### Sprint 4: TUI Polish ✅ 90% COMPLETE
-### Sprint 5: Cloud & Model Features ✅ 80% COMPLETE
+### Sprint 5: Cloud & Model Features ✅ 90% COMPLETE
 
 Completed:
 1. Model picker (Sonnet/Opus) ✅
 2. Project instructions (CLAUDE.md/AGENT.md) ✅
+3. Azure CLI wrapper ✅
 
 Pending:
-3. Azure CLI wrapper
 4. AWS CLI wrapper
 5. GCP CLI wrapper
 6. Environment profiles
 
-### Sprint 6: Autonomous Agents ✅ 90% COMPLETE
+### Sprint 6: Autonomous Agents ✅ 95% COMPLETE
 
 Completed:
 1. Plan mode ✅
 2. Hammers (subagents) foundation ✅
 3. Task list persistence ✅
 4. Conversation compaction ✅
+5. Hammer-Task bidirectional linking ✅
 
 Pending:
-5. Background hammer execution
-6. Multi-hammer orchestration
+6. Background hammer execution
+7. Multi-hammer orchestration
 
 ### Sprint 7: Polish & Release (Week 13-14)
 1. Split view mode
