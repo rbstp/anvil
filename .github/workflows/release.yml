@@ -1,0 +1,156 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: build-${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            artifact_name: anvil
+            asset_name: anvil-linux-x86_64
+          - os: ubuntu-22.04
+            target: aarch64-unknown-linux-gnu
+            artifact_name: anvil
+            asset_name: anvil-linux-aarch64
+          - os: macos-14
+            target: aarch64-apple-darwin
+            artifact_name: anvil
+            asset_name: anvil-macos-aarch64
+          - os: macos-13
+            target: x86_64-apple-darwin
+            artifact_name: anvil
+            asset_name: anvil-macos-x86_64
+          - os: windows-2022
+            target: x86_64-pc-windows-msvc
+            artifact_name: anvil.exe
+            asset_name: anvil-windows-x86_64.exe
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-action/setup@v1
+        with:
+          targets: ${{ matrix.target }}
+          toolchain: stable
+
+      - name: Install cross-compilation tools
+        if: ${{ matrix.target == 'aarch64-unknown-linux-gnu' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu
+
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          key: cargo-registry-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          restore-keys: |
+            cargo-registry-${{ runner.os }}-
+
+      - name: Build release binary
+        run: cargo build --release --target ${{ matrix.target }}
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+
+      - name: Create tarball (Unix)
+        if: ${{ runner.os != 'Windows' }}
+        run: |
+          cd target/${{ matrix.target }}/release
+          tar -czvf ${{ matrix.asset_name }}.tar.gz ${{ matrix.artifact_name }}
+          mv ${{ matrix.asset_name }}.tar.gz ../../../
+
+      - name: Create zip (Windows)
+        if: ${{ runner.os == 'Windows' }}
+        run: |
+          cd target/${{ matrix.target }}/release
+          Compress-Archive -Path ${{ matrix.artifact_name }} -DestinationPath ../../../${{ matrix.asset_name }}.zip
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset_name }}
+          path: |
+            ${{ matrix.asset_name }}.tar.gz
+            ${{ matrix.asset_name }}.zip
+          if-no-files-found: error
+
+  release:
+    name: release
+    needs: build
+    runs-on: ubuntu-22.04
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Collect release assets
+        run: |
+          mkdir -p release-assets
+          find artifacts -type f \( -name "*.tar.gz" -o -name "*.zip" \) -exec mv {} release-assets/ \;
+          ls -la release-assets/
+
+      - name: Generate checksums
+        run: |
+          cd release-assets
+          sha256sum * > checksums-sha256.txt
+          cat checksums-sha256.txt
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          body: |
+            ## Installation
+
+            Download the appropriate binary for your platform:
+
+            | Platform | Architecture | File |
+            |----------|--------------|------|
+            | Linux | x86_64 | `anvil-linux-x86_64.tar.gz` |
+            | Linux | aarch64 | `anvil-linux-aarch64.tar.gz` |
+            | macOS | Apple Silicon | `anvil-macos-aarch64.tar.gz` |
+            | macOS | Intel | `anvil-macos-x86_64.tar.gz` |
+            | Windows | x86_64 | `anvil-windows-x86_64.zip` |
+
+            ### Quick Start
+
+            ```bash
+            # Linux/macOS
+            tar -xzf anvil-*.tar.gz
+            chmod +x anvil
+            ./anvil
+
+            # Set your API key
+            export ANTHROPIC_API_KEY="your-key-here"
+            ```
+
+            See the [README](https://github.com/${{ github.repository }}) for full documentation.
+          draft: false
+          files: |
+            release-assets/*
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref, '-alpha') || contains(github.ref, '-beta') || contains(github.ref, '-rc') }}
