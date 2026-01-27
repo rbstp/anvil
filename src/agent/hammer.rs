@@ -336,6 +336,31 @@ impl Hammer {
 
         output
     }
+
+    /// Format full output log for preview panel
+    pub fn format_full_output(&self) -> String {
+        let mut output = String::new();
+        
+        for entry in &self.output {
+            let timestamp = entry.timestamp.format("%H:%M:%S");
+            let prefix = match &entry.output_type {
+                HammerOutputType::Text => format!("[{timestamp}] "),
+                HammerOutputType::ToolCall { name, .. } => format!("[{timestamp}] [{name}] CALL: "),
+                HammerOutputType::ToolResult { name, is_error } => {
+                    if *is_error {
+                        format!("[{timestamp}] [{name}] ERROR: ")
+                    } else {
+                        format!("[{timestamp}] [{name}] RESULT: ")
+                    }
+                }
+                HammerOutputType::Status => format!("[{timestamp}] STATUS: "),
+                HammerOutputType::Error => format!("[{timestamp}] ERROR: "),
+            };
+            output.push_str(&format!("{prefix}{}\n", entry.content));
+        }
+        
+        output
+    }
 }
 
 /// Manager for multiple hammers
@@ -522,20 +547,49 @@ impl HammerManager {
         output.push_str("Hammers:\n\n");
 
         for hammer in hammers {
-            let task_link = hammer.task_id.as_ref()
-                .map(|id| {
-                    let short_id = if id.len() >= 6 { &id[..6] } else { id };
-                    format!(" [task:{short_id}]")
-                })
-                .unwrap_or_default();
+            // Build status extras (duration, task link, tool count)
+            let mut extras = Vec::new();
+            
+            // Add duration for active hammers
+            if hammer.is_active() && !matches!(hammer.status, HammerStatus::Pending) {
+                let duration = Utc::now().signed_duration_since(hammer.created_at);
+                let mins = duration.num_minutes();
+                let secs = duration.num_seconds() % 60;
+                if mins > 0 {
+                    extras.push(format!("{mins}m{secs}s"));
+                } else {
+                    extras.push(format!("{secs}s"));
+                }
+            }
+            
+            // Add task link if present
+            if let Some(id) = &hammer.task_id {
+                let short_id = if id.len() >= 6 { &id[..6] } else { id };
+                extras.push(format!("task:{short_id}"));
+            }
+            
+            // Add tool call count if any
+            let tool_count = hammer.output.iter()
+                .filter(|o| matches!(o.output_type, HammerOutputType::ToolCall { .. }))
+                .count();
+            if tool_count > 0 {
+                extras.push(format!("{tool_count} tools"));
+            }
+            
+            let extras_str = if extras.is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", extras.join(", "))
+            };
+            
             output.push_str(&format!(
                 "  {} {} [{}]{} - {}\n",
                 hammer.status_indicator(),
                 hammer.name,
                 hammer.status,
-                task_link,
-                if hammer.task.len() > 50 {
-                    format!("{}...", &hammer.task[..50])
+                extras_str,
+                if hammer.task.len() > 40 {
+                    format!("{}...", &hammer.task[..40])
                 } else {
                     hammer.task.clone()
                 }
@@ -546,6 +600,11 @@ impl HammerManager {
         output.push_str(&format!(
             "\nTotal: {count} | Running: {running} | Waiting: {waiting} | Done: {done}"
         ));
+        
+        // Add helpful hints based on state
+        if waiting > 0 {
+            output.push_str("\n\nUse /hammer approve <name> to approve pending tools");
+        }
 
         output
     }

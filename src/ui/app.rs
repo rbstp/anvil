@@ -1146,6 +1146,25 @@ async fn run_app(
                                                             ));
                                                         }
                                                     }
+                                                    HammerAction::Preview { name } => {
+                                                        if let Some(hammer) = app.agent.hammers().get(&name) {
+                                                            // Switch to split view and show hammer output
+                                                            app.layout_mode = LayoutMode::Split;
+                                                            app.preview_content = PreviewContent::Hammer {
+                                                                name: name.clone(),
+                                                                output: hammer.format_full_output(),
+                                                            };
+                                                            app.messages.push(MessageBlock::System(
+                                                                format!("Showing hammer '{name}' in preview panel.\n\
+                                                                Output will update in real-time.")
+                                                            ));
+                                                        } else {
+                                                            app.messages.push(MessageBlock::System(
+                                                                format!("Hammer '{name}' not found.\n\
+                                                                Use /hammer to list all hammers.")
+                                                            ));
+                                                        }
+                                                    }
                                                     HammerAction::Approve { name } => {
                                                         // First try the runner (for background execution)
                                                         if let Some(ref runner) = app.hammer_runner {

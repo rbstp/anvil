@@ -86,6 +86,8 @@ pub enum HammerAction {
     Start { name: String },
     /// View a specific hammer's output
     View { name: String },
+    /// Show hammer output in preview panel (split view)
+    Preview { name: String },
     /// Approve a pending tool execution
     Approve { name: String },
     /// Reject a pending tool execution
@@ -290,6 +292,12 @@ impl CommandPalette {
                             bail!("Usage: /hammer view <name>");
                         }
                         HammerAction::View { name: subargs.to_string() }
+                    }
+                    "preview" | "watch" => {
+                        if subargs.is_empty() {
+                            bail!("Usage: /hammer preview <name>");
+                        }
+                        HammerAction::Preview { name: subargs.to_string() }
                     }
                     "start" | "run" | "exec" => {
                         if subargs.is_empty() {
@@ -523,6 +531,7 @@ Hammers (Subagents)
   /hammer new <n> --task <id> <task>  Create hammer linked to a task
   /hammer start <name>   Start/run a hammer in background
   /hammer <name>         View hammer output
+  /hammer preview <name> Show hammer in split preview panel
   /hammer approve <name> Approve pending tool execution
   /hammer reject <name>  Reject pending tool execution
   /hammer cancel <name>  Cancel a running hammer
